@@ -98,6 +98,9 @@
     <string name="client_ai_ideas">AI ideas</string>
     <string name="client_delete_dialog_title">Delete %1$s?</string>
     <string name="client_delete_dialog_message">Her file, trips, payments and saved ideas will be removed. This action is permanent.</string>
+    <string name="client_delete_dialog_warning">This will also delete %1$d trips and %2$d payments.</string>
+    <string name="client_no_trips">No trips recorded yet.</string>
+    <string name="client_no_saved_ideas">No saved destination ideas.</string>
     <string name="client_delete_dialog_message_generic">All data for this client, including trips, payments and saved ideas, will be permanently removed.</string>
     <string name="client_delete_confirm">Delete</string>
     <string name="client_trips_count_single">1 trip</string>

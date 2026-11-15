@@ -47,6 +47,11 @@
             android:name=".ui.trip.TripPaymentActivity"
             android:exported="false" />
 
+        <!-- AI Destination Assistant Flow (AI-01 to AI-10) -->
+        <activity
+            android:name=".ui.ai.AIAssistantActivity"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="false" />

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/cardSuggestionItem"
+    style="@style/Widget.TravelDesk.CardView"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/spacing_md"
+    app:cardCornerRadius="@dimen/radius_md"
+    app:cardElevation="@dimen/elevation_subtle">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_md">
+
+        <!-- Top Header: Destination, Price/Date Details, and Status Badge or Action Button -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/spacing_sm"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvSuggestionDestination"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_size_card_heading"
+                    android:textStyle="bold"
+                    tools:text="Lisbon, Portugal" />
+
+                <TextView
+                    android:id="@+id/tvSuggestionDetails"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_2xs"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_size_caption"
+                    tools:text="Saved 2 Nov · 2,600 TND" />
+            </LinearLayout>
+
+            <!-- Converted Status Badge -->
+            <TextView
+                android:id="@+id/tvConvertedBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/badge_ai"
+                android:paddingStart="@dimen/badge_padding_horizontal"
+                android:paddingTop="@dimen/badge_padding_vertical"
+                android:paddingEnd="@dimen/badge_padding_horizontal"
+                android:paddingBottom="@dimen/badge_padding_vertical"
+                android:text="@string/client_status_converted"
+                android:textColor="@color/badge_ai_text"
+                android:textSize="@dimen/text_size_micro"
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <!-- Create Trip Button -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCreateTrip"
+                style="@style/Widget.TravelDesk.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingStart="@dimen/spacing_md"
+                android:paddingEnd="@dimen/spacing_md"
+                android:text="@string/ai_create_trip_button"
+                android:textSize="@dimen/text_size_caption"
+                app:cornerRadius="@dimen/radius_xs" />
+        </LinearLayout>
+
+        <!-- Reason Description -->
+        <TextView
+            android:id="@+id/tvSuggestionReason"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_sm"
+            android:ellipsize="end"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="2"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/text_size_body"
+            tools:text="Historic architecture, coastal tram rides, and Mediterranean charm." />
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>
