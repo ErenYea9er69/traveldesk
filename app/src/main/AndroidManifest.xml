@@ -31,6 +31,19 @@
             android:name=".ui.dashboard.DashboardActivity"
             android:exported="false" />
 
+        <!-- Client Directory & Form Flow (DSH-04) -->
+        <activity
+            android:name=".ui.client.ClientListActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.client.AddEditClientActivity"
+            android:exported="false" />
+
+        <!-- Trip & Payment Flow -->
+        <activity
+            android:name=".ui.trip.TripPaymentActivity"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="false" />

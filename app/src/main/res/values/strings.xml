@@ -58,11 +58,13 @@
     <string name="dashboard_late_payments_title">Late payments to collect</string>
     <string name="dashboard_late_trips_subtitle">%1$d trips depart within 15 days</string>
     <string name="dashboard_late_trips_single">1 trip departs within 15 days</string>
+    <string name="dashboard_no_late_payments">No overdue payments</string>
     <string name="dashboard_clients_title">Clients</string>
     <string name="dashboard_upcoming_title">Upcoming</string>
     <string name="dashboard_all_clients">All clients</string>
     <string name="dashboard_add_client">Add client</string>
     <string name="dashboard_next_departures">Next departures</string>
+    <string name="dashboard_no_upcoming_departures">No upcoming departures</string>
     <string name="dashboard_six_month_revenue">Revenue, 6 months</string>
 
     <!-- Client Management -->

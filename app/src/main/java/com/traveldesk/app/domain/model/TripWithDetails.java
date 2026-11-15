@@ -17,6 +17,8 @@ public class TripWithDetails implements Serializable {
     private BigDecimal remainingBalance;
     private boolean isLate;
     private int installmentCount;
+    private String clientName;
+    private String destinationCode;
 
     /**
      * Default constructor required for reflection / serialization.
@@ -25,7 +27,7 @@ public class TripWithDetails implements Serializable {
     }
 
     /**
-     * Full constructor.
+     * Standard constructor.
      *
      * @param trip The trip domain model.
      * @param remainingBalance Calculated remaining balance in TND.
@@ -37,6 +39,23 @@ public class TripWithDetails implements Serializable {
         this.remainingBalance = remainingBalance;
         this.isLate = isLate;
         this.installmentCount = installmentCount;
+    }
+
+    /**
+     * Full constructor including client name and destination IATA code.
+     *
+     * @param trip The trip domain model.
+     * @param remainingBalance Calculated remaining balance in TND.
+     * @param isLate Runtime late flag.
+     * @param installmentCount Total number of payment installments logged.
+     * @param clientName Associated client full name.
+     * @param destinationCode 3-letter IATA airport/city code.
+     */
+    public TripWithDetails(Trip trip, BigDecimal remainingBalance, boolean isLate, int installmentCount,
+                           String clientName, String destinationCode) {
+        this(trip, remainingBalance, isLate, installmentCount);
+        this.clientName = clientName;
+        this.destinationCode = destinationCode;
     }
 
     public Trip getTrip() {
@@ -69,6 +88,22 @@ public class TripWithDetails implements Serializable {
 
     public void setInstallmentCount(int installmentCount) {
         this.installmentCount = installmentCount;
+    }
+
+    public String getClientName() {
+        return clientName;
+    }
+
+    public void setClientName(String clientName) {
+        this.clientName = clientName;
+    }
+
+    public String getDestinationCode() {
+        return destinationCode;
+    }
+
+    public void setDestinationCode(String destinationCode) {
+        this.destinationCode = destinationCode;
     }
 
     @Override
