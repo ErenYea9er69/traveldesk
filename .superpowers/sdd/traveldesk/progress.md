@@ -21,8 +21,8 @@
 ## Tasks Status
 - [x] Task 1: Android Project Scaffolding & Gradle Build Configuration (commits 3f83e0b..24239c9, review clean)
 - [x] Task 2: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`) (commits 6a31da0..0869230, review clean)
-- [x] Task 3: Cloud Firestore Schema, Security Rules & Local Emulator Setup
-- [ ] Task 4: Authentication & User Session Service (`AuthRepository`)
+- [x] Task 3: Cloud Firestore Schema, Security Rules & Local Emulator Setup (commits 0869230..30849c2, review clean)
+- [x] Task 4: Authentication & User Session Service (`AuthRepository`) (commits 30849c2..HEAD, review clean)
 - [ ] Task 5: Client Repository & Cascade Deletion Engine (`ClientRepository`)
 - [ ] Task 6: Trip & Payment Transactional Repositories (`TripRepository`, `PaymentRepository`)
 - [ ] Task 7: Gemini AI Destination Assistant Engine (`AIAssistantService`)
