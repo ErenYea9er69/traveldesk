@@ -245,10 +245,9 @@ public class ClientRepositoryImpl implements ClientRepository {
 
     /**
      * Helper to populate a WriteBatch with all child records and client document to delete.
-     * Package-private for isolated unit testing.
      */
-    void populateCascadeBatch(WriteBatch batch, String clientId,
-                              QuerySnapshot trips, QuerySnapshot payments, QuerySnapshot suggestions) {
+    public void populateCascadeBatch(WriteBatch batch, String clientId,
+                                     QuerySnapshot trips, QuerySnapshot payments, QuerySnapshot suggestions) {
         // 1. Delete client document
         DocumentReference clientRef = firestore.collection(COLLECTION_CLIENTS).document(clientId);
         batch.delete(clientRef);
