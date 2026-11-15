@@ -1,0 +1,646 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/app_background"
+    android:orientation="vertical">
+
+    <!-- Top Dark Slate Header Bar (Mode: Operate) -->
+    <LinearLayout
+        android:id="@+id/layoutTopBar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/dark_surface"
+        android:elevation="@dimen/elevation_app_bar"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/spacing_lg">
+
+        <ImageButton
+            android:id="@+id/btnBack"
+            android:layout_width="@dimen/min_touch_target"
+            android:layout_height="@dimen/min_touch_target"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/action_back"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/text_white" />
+
+        <TextView
+            android:id="@+id/tvScreenTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_sm"
+            android:layout_weight="1"
+            android:text="@string/trip_payment_title"
+            android:textColor="@color/text_white"
+            android:textSize="@dimen/text_size_section"
+            android:textStyle="bold" />
+
+        <!-- Optional Delete Trip Action Button (touch target >= 48dp) -->
+        <ImageButton
+            android:id="@+id/btnDeleteTrip"
+            android:layout_width="@dimen/min_touch_target"
+            android:layout_height="@dimen/min_touch_target"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/action_delete"
+            android:src="@drawable/ic_delete"
+            android:visibility="gone"
+            app:tint="@color/badge_error_text" />
+
+    </LinearLayout>
+
+    <!-- Error Banner -->
+    <LinearLayout
+        android:id="@+id/layoutError"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/spacing_lg"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:layout_marginEnd="@dimen/spacing_lg"
+        android:background="@drawable/banner_error"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="@dimen/spacing_md"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_error_outline"
+            app:tint="@color/badge_error_text" />
+
+        <TextView
+            android:id="@+id/tvErrorMessage"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_sm"
+            android:layout_weight="1"
+            android:textColor="@color/badge_error_text"
+            android:textSize="@dimen/text_size_caption"
+            tools:text="Error message" />
+    </LinearLayout>
+
+    <!-- Loading Indicator -->
+    <ProgressBar
+        android:id="@+id/loadingIndicator"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginTop="@dimen/spacing_2xl"
+        android:indeterminateTint="@color/primary"
+        android:visibility="gone" />
+
+    <!-- Container 1: Trip Management Mode (ScrollView) -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/layoutTripManagement"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/spacing_lg">
+
+            <!-- Card 1: Trip Overview Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardTripOverview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/spacing_lg"
+                app:cardBackgroundColor="@color/surface_card"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="@dimen/elevation_card"
+                app:strokeColor="@color/divider_color"
+                app:strokeWidth="@dimen/card_stroke_width">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_lg">
+
+                    <!-- Header Row: IATA Badge, Destination, Status Pill -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <!-- 3-letter IATA Badge -->
+                        <TextView
+                            android:id="@+id/tvAirportCode"
+                            android:layout_width="@dimen/airport_badge_width"
+                            android:layout_height="@dimen/airport_badge_height"
+                            android:background="@drawable/badge_airport"
+                            android:gravity="center"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_micro"
+                            android:textStyle="bold"
+                            tools:text="IST" />
+
+                        <!-- Destination City & Country -->
+                        <TextView
+                            android:id="@+id/tvDestinationCityCountry"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/spacing_md"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_section"
+                            android:textStyle="bold"
+                            tools:text="Istanbul, Turkey" />
+
+                        <!-- Status Pill -->
+                        <TextView
+                            android:id="@+id/tvStatusBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/badge_confirmed"
+                            android:paddingStart="@dimen/badge_padding_horizontal"
+                            android:paddingTop="@dimen/badge_padding_vertical"
+                            android:paddingEnd="@dimen/badge_padding_horizontal"
+                            android:paddingBottom="@dimen/badge_padding_vertical"
+                            android:textColor="@color/badge_confirmed_text"
+                            android:textSize="@dimen/text_size_micro"
+                            android:textStyle="bold"
+                            tools:text="CONFIRMED" />
+
+                    </LinearLayout>
+
+                    <!-- Dates and Departure Countdown -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvTripDates"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/text_size_caption"
+                            tools:text="22 to 29 Nov 2026" />
+
+                        <TextView
+                            android:id="@+id/tvDepartureCountdown"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/primary"
+                            android:textSize="@dimen/text_size_caption"
+                            android:textStyle="bold"
+                            tools:text="Departs in 7 days" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Card 2: Financial Breakdown Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardFinancials"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/spacing_lg"
+                app:cardBackgroundColor="@color/surface_card"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="@dimen/elevation_card"
+                app:strokeColor="@color/divider_color"
+                app:strokeWidth="@dimen/card_stroke_width">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_lg">
+
+                    <!-- 3-Column Financial Metrics -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <!-- Paid Column -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/trip_paid_label"
+                                android:textColor="@color/text_muted"
+                                android:textSize="@dimen/text_size_caption" />
+
+                            <TextView
+                                android:id="@+id/tvPaidAmount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/badge_confirmed_text"
+                                android:textSize="@dimen/text_size_card_heading"
+                                android:textStyle="bold"
+                                tools:text="1,000 TND" />
+                        </LinearLayout>
+
+                        <!-- Total Column -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/trip_total_label"
+                                android:textColor="@color/text_muted"
+                                android:textSize="@dimen/text_size_caption" />
+
+                            <TextView
+                                android:id="@+id/tvTotalAmount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/text_primary"
+                                android:textSize="@dimen/text_size_card_heading"
+                                android:textStyle="bold"
+                                tools:text="3,000 TND" />
+                        </LinearLayout>
+
+                        <!-- Remaining Column -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/trip_remaining_label"
+                                android:textColor="@color/text_muted"
+                                android:textSize="@dimen/text_size_caption" />
+
+                            <TextView
+                                android:id="@+id/tvRemainingAmount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/text_primary"
+                                android:textSize="@dimen/text_size_card_heading"
+                                android:textStyle="bold"
+                                tools:text="2,000 TND" />
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                    <!-- Custom Progress Bar -->
+                    <ProgressBar
+                        android:id="@+id/progressBarPayments"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="8dp"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:max="100"
+                        android:progressDrawable="@drawable/progress_bar_custom"
+                        tools:progress="33" />
+
+                    <!-- 30% Milestone Mark Hint -->
+                    <TextView
+                        android:id="@+id/tvWhiteMarkHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="@string/trip_white_mark_hint"
+                        android:textColor="@color/text_muted"
+                        android:textSize="@dimen/text_size_micro" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Card 3: "Log a payment" Section Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardLogPayment"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/spacing_lg"
+                app:cardBackgroundColor="@color/surface_card"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="@dimen/elevation_card"
+                app:strokeColor="@color/divider_color"
+                app:strokeWidth="@dimen/card_stroke_width">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_lg">
+
+                    <TextView
+                        android:id="@+id/tvLogPaymentHeader"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_md"
+                        android:text="@string/trip_log_payment_section"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_card_heading"
+                        android:textStyle="bold" />
+
+                    <!-- Payment Amount Input (TND) -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilPaymentAmount"
+                        style="@style/Widget.TravelDesk.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_md"
+                        android:hint="@string/trip_payment_amount_label">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etPaymentAmount"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="numberDecimal"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Payment Date Input (Picker trigger) -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilPaymentDate"
+                        style="@style/Widget.TravelDesk.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_md"
+                        android:hint="@string/trip_payment_date_label"
+                        app:endIconDrawable="@drawable/ic_calendar"
+                        app:endIconMode="custom">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etPaymentDate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clickable="true"
+                            android:cursorVisible="false"
+                            android:focusable="false"
+                            android:inputType="none"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Payment Method Toggle / Radio Buttons -->
+                    <RadioGroup
+                        android:id="@+id/rgPaymentMethod"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_lg"
+                        android:orientation="horizontal">
+
+                        <RadioButton
+                            android:id="@+id/rbCash"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/min_touch_target"
+                            android:layout_weight="1"
+                            android:checked="true"
+                            android:text="@string/trip_payment_method_cash"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+
+                        <RadioButton
+                            android:id="@+id/rbCard"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/min_touch_target"
+                            android:layout_weight="1"
+                            android:text="@string/trip_payment_method_card"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+
+                        <RadioButton
+                            android:id="@+id/rbTransfer"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/min_touch_target"
+                            android:layout_weight="1"
+                            android:text="@string/trip_payment_method_transfer"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+                    </RadioGroup>
+
+                    <!-- Log Payment Primary Button (touch target >= 48dp) -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnLogPayment"
+                        style="@style/Widget.TravelDesk.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/button_height"
+                        android:text="@string/trip_log_payment_button" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Section 4: History -->
+            <TextView
+                android:id="@+id/tvHistoryHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/spacing_sm"
+                android:text="@string/trip_history_section"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_size_section"
+                android:textStyle="bold" />
+
+            <!-- Empty History State -->
+            <TextView
+                android:id="@+id/tvEmptyHistory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/card_background_white"
+                android:gravity="center"
+                android:padding="@dimen/spacing_lg"
+                android:text="@string/payment_history_empty"
+                android:textColor="@color/text_muted"
+                android:textSize="@dimen/text_size_caption"
+                android:visibility="gone" />
+
+            <!-- Payment History RecyclerView -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvPaymentHistory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:nestedScrollingEnabled="false"
+                tools:itemCount="3"
+                tools:listitem="@layout/item_payment_installment" />
+
+        </LinearLayout>
+
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- Container 2: Trip Creation Mode (ScrollView) -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/layoutTripCreate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/spacing_lg">
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardBackgroundColor="@color/surface_card"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="@dimen/elevation_card"
+                app:strokeColor="@color/divider_color"
+                app:strokeWidth="@dimen/card_stroke_width">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_lg">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_md"
+                        android:text="@string/trip_create_title"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_section"
+                        android:textStyle="bold" />
+
+                    <!-- Destination Country -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilCreateCountry"
+                        style="@style/Widget.TravelDesk.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_md"
+                        android:hint="@string/trip_create_country_label">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etCreateCountry"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="textCapWords"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Destination City -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilCreateCity"
+                        style="@style/Widget.TravelDesk.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_md"
+                        android:hint="@string/trip_create_city_label">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etCreateCity"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="textCapWords"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Departure Date -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilCreateDepartureDate"
+                        style="@style/Widget.TravelDesk.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_md"
+                        android:hint="@string/trip_create_departure_date_label"
+                        app:endIconDrawable="@drawable/ic_calendar"
+                        app:endIconMode="custom">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etCreateDepartureDate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clickable="true"
+                            android:cursorVisible="false"
+                            android:focusable="false"
+                            android:inputType="none"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Return Date -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilCreateReturnDate"
+                        style="@style/Widget.TravelDesk.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_md"
+                        android:hint="@string/trip_create_return_date_label"
+                        app:endIconDrawable="@drawable/ic_calendar"
+                        app:endIconMode="custom">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etCreateReturnDate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clickable="true"
+                            android:cursorVisible="false"
+                            android:focusable="false"
+                            android:inputType="none"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Total Price (TND) -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilCreatePrice"
+                        style="@style/Widget.TravelDesk.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/spacing_lg"
+                        android:hint="@string/trip_create_price_label">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etCreatePrice"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="numberDecimal"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_body" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Create Trip Button (touch target >= 48dp) -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCreateTrip"
+                        style="@style/Widget.TravelDesk.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/button_height"
+                        android:text="@string/trip_create_button" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+        </LinearLayout>
+
+    </androidx.core.widget.NestedScrollView>
+
+</LinearLayout>
