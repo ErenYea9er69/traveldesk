@@ -23,9 +23,9 @@
 - [x] Task 2: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`) (commits 6a31da0..0869230, review clean)
 - [x] Task 3: Cloud Firestore Schema, Security Rules & Local Emulator Setup (commits 0869230..30849c2, review clean)
 - [x] Task 4: Authentication & User Session Service (`AuthRepository`) (commits 30849c2..cce0eb1, review clean)
-- [x] Task 5: Client Repository & Cascade Deletion Engine (`ClientRepository`) (review clean)
-- [ ] Task 6: Trip & Payment Transactional Repositories (`TripRepository`, `PaymentRepository`)
-- [ ] Task 7: Gemini AI Destination Assistant Engine (`AIAssistantService`)
+- [x] Task 5: Client Repository & Cascade Deletion Engine (`ClientRepository`) (commits cce0eb1..f4ff7e2, review clean)
+- [x] Task 6: Trip & Payment Transactional Repositories (`TripRepository`, `PaymentRepository`) (commits f4ff7e2..ec99af3, review clean)
+- [x] Task 7: Gemini AI Destination Assistant Engine (`AIAssistantService`)
 - [ ] Task 8: Background Worker for Late Payment Notifications (`LatePaymentWorker`)
 - [ ] Task 9: Comprehensive Backend Verification & Acceptance Test Suite
 - [ ] 🛑 HARD GATE: Wait for user command "go frontend"
