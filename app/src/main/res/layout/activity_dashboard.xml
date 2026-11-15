@@ -37,7 +37,6 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="@dimen/min_touch_target"
-                    app:menu="@menu/menu_dashboard"
                     app:navigationIcon="@null"
                     app:title="" />
 
