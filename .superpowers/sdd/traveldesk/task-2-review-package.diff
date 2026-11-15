@@ -1,0 +1,1849 @@
+=== GIT LOG ===
+0869230 feat: implement domain models and pure java TripCalculator engine
+
+
+=== STAT SUMMARY ===
+ .superpowers/sdd/traveldesk/progress.md            |   4 +-
+ .superpowers/sdd/traveldesk/task-2-brief.md        |  61 ++++
+ .superpowers/sdd/traveldesk/task-2-report.md       |  61 ++++
+ .../app/domain/engine/TripCalculator.java          | 174 ++++++++++
+ .../traveldesk/app/domain/model/AISuggestion.java  | 198 +++++++++++
+ .../com/traveldesk/app/domain/model/Client.java    | 165 +++++++++
+ .../com/traveldesk/app/domain/model/Payment.java   | 139 ++++++++
+ .../traveldesk/app/domain/model/PaymentMethod.java |  47 +++
+ .../java/com/traveldesk/app/domain/model/Trip.java | 184 ++++++++++
+ .../traveldesk/app/domain/model/TripStatus.java    |  47 +++
+ .../app/domain/engine/TripCalculatorTest.java      | 377 +++++++++++++++++++++
+ .../app/domain/model/DomainModelsTest.java         | 280 +++++++++++++++
+ 12 files changed, 1735 insertions(+), 2 deletions(-)
+
+
+=== FULL DIFF ===
+diff --git a/.superpowers/sdd/traveldesk/progress.md b/.superpowers/sdd/traveldesk/progress.md
+index 2d334e1..0dcde3c 100644
+--- a/.superpowers/sdd/traveldesk/progress.md
++++ b/.superpowers/sdd/traveldesk/progress.md
+@@ -12,22 +12,22 @@
+ | Task 2 & 4 ↔ Task 5 | Task 4 provides `currentAgentId`; Task 5 queries `whereEqualTo("agentId", currentAgentId)` | Clean. Strict BR-01 data isolation guaranteed. |
+ | Task 2 & 5 ↔ Task 6 | Task 6 `PaymentRepository` runs transactions with `TripCalculator` logic | Clean. Uses `evaluateTripStatus` and `calculateRemainingBalance`. Enforces atomic update on `Trip` document. |
+ | Task 2 & 5 ↔ Task 7 | Task 7 `AIAssistantService` excludes destinations from client's existing trips | Clean. Conforms to BR-07 and AI-09. |
+ | Task 2 & 6 ↔ Task 8 | Task 8 `LatePaymentWorker` checks `TripCalculator.isTripLate` | Clean. Runs daily, triggers notification, masks sensitive data per GC-10. |
+ | Task 1-8 ↔ Task 9 | AcceptanceTestSuite checks all business rules T-01..T-11 | Clean. Integration and acceptance testing verification. |
+ | Section 1 ↔ Section 2 | Hard Gate | Ruling: Section 2 (Tasks 10-17) is strictly frozen and will not be touched or executed until Section 1 is complete and user commands "go frontend". |
+ 
+ ---
+ 
+ ## Tasks Status
+-- [ ] Task 1: Android Project Scaffolding & Gradle Build Configuration
+-- [ ] Task 2: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`)
++- [x] Task 1: Android Project Scaffolding & Gradle Build Configuration (commits 3f83e0b..24239c9, review clean)
++- [x] Task 2: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`)
+ - [ ] Task 3: Cloud Firestore Schema, Security Rules & Local Emulator Setup
+ - [ ] Task 4: Authentication & User Session Service (`AuthRepository`)
+ - [ ] Task 5: Client Repository & Cascade Deletion Engine (`ClientRepository`)
+ - [ ] Task 6: Trip & Payment Transactional Repositories (`TripRepository`, `PaymentRepository`)
+ - [ ] Task 7: Gemini AI Destination Assistant Engine (`AIAssistantService`)
+ - [ ] Task 8: Background Worker for Late Payment Notifications (`LatePaymentWorker`)
+ - [ ] Task 9: Comprehensive Backend Verification & Acceptance Test Suite
+ - [ ] 🛑 HARD GATE: Wait for user command "go frontend"
+ - [ ] Task 10: App Theme, Typography, Color Palette, and Reusable Material Components (GATED)
+ - [ ] Task 11: Authentication Screens (`LoginActivity` & `RegisterActivity`) (GATED)
+diff --git a/.superpowers/sdd/traveldesk/task-2-brief.md b/.superpowers/sdd/traveldesk/task-2-brief.md
+new file mode 100644
+index 0000000..35b4a65
+--- /dev/null
++++ b/.superpowers/sdd/traveldesk/task-2-brief.md
+@@ -0,0 +1,61 @@
++# Task 2 Brief: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`)
++
++## Overview
++Implement the pure Java domain models and the core business logic calculation engine `TripCalculator` with comprehensive unit tests according to the Cahier des Charges specifications.
++
++## Global Constraints
++- **Pure Java:** `TripCalculator` and domain models must have **zero Android or Firebase dependencies** so unit tests run cleanly in plain JVM.
++- **BR-09 (Currency & Precision):** All monetary amounts are in Tunisian Dinars (`TND`). Calculations must use `BigDecimal` with scale 3 (`RoundingMode.HALF_UP`) representing exact millimes (1 TND = 1,000 millimes) to prevent floating-point rounding errors.
++- **BR-02 (Remaining Balance):** `remainingBalance = totalPrice - paidAmount`. Must not be negative.
++- **BR-03 / PAY-03 (Payment Limit):** Refuse any payment amount `<= 0` or `> remainingBalance`.
++- **BR-04 / TRP-04 (Status Lifecycle):**
++  - Starts as `PENDING`.
++  - Becomes `CONFIRMED` when `paidAmount >= 0.30 * totalPrice` (e.g. 3,000 TND trip confirmed at 900 TND).
++  - Reverts to `PENDING` if a payment deletion brings `paidAmount < 0.30 * totalPrice`.
++  - Becomes `COMPLETED` once the `returnDate` passes (`returnDate.compareTo(currentDate) <= 0`).
++- **BR-05 (Late Trip):** A trip is late if `remainingBalance > 0` AND departure is within 15 days or already past (`departureDate.getTime() <= currentDate.getTime() + 15L * 24 * 60 * 60 * 1000`).
++- **BR-06 / DSH-03 (Late Amount):** Sum of remaining balances of all late trips belonging to an agent.
++
++## Files to Create:
++1. `app/src/main/java/com/traveldesk/app/domain/model/TripStatus.java`:
++   - Enum with values: `PENDING`, `CONFIRMED`, `COMPLETED`. Include lowercase string serialization helper (`pending`, `confirmed`, `completed`) for Firestore compatibility.
++2. `app/src/main/java/com/traveldesk/app/domain/model/PaymentMethod.java`:
++   - Enum with values: `CASH`, `CARD`, `TRANSFER`. Include lowercase string serialization helper (`cash`, `card`, `transfer`).
++3. `app/src/main/java/com/traveldesk/app/domain/model/Client.java`:
++   - Fields: `id`, `agentId`, `fullName`, `phone`, `email`, `city`, `passportNumber`, `List<String> tastes`, `createdAt`, `updatedAt`.
++   - Standard getters/setters/constructors (including no-arg constructor for Firestore deserialization).
++4. `app/src/main/java/com/traveldesk/app/domain/model/Trip.java`:
++   - Fields: `id`, `agentId`, `clientId`, `country`, `city`, `departureDate` (Date), `returnDate` (Date), `totalPrice` (BigDecimal), `paidAmount` (BigDecimal), `status` (TripStatus), `sourceSuggestionId` (String), `createdAt` (Date).
++   - Getters/setters/constructors.
++5. `app/src/main/java/com/traveldesk/app/domain/model/Payment.java`:
++   - Fields: `id`, `agentId`, `clientId`, `tripId`, `amount` (BigDecimal), `date` (Date), `method` (PaymentMethod), `createdAt` (Date).
++   - Getters/setters/constructors.
++6. `app/src/main/java/com/traveldesk/app/domain/model/AISuggestion.java`:
++   - Fields: `id`, `agentId`, `clientId`, `budget` (BigDecimal), `season` (String), `durationDays` (int), `travelers` (int), `country` (String), `city` (String), `reason` (String), `estimatedPrice` (BigDecimal), `convertedTripId` (String), `createdAt` (Date).
++   - Getters/setters/constructors.
++7. `app/src/main/java/com/traveldesk/app/domain/engine/TripCalculator.java`:
++   - Static methods:
++     ```java
++     public static BigDecimal calculateRemainingBalance(BigDecimal totalPrice, BigDecimal paidAmount);
++     public static boolean isPaymentAllowed(BigDecimal paymentAmount, BigDecimal remainingBalance);
++     public static TripStatus evaluateTripStatus(BigDecimal totalPrice, BigDecimal paidAmount, Date returnDate, Date currentDate);
++     public static boolean isTripLate(Date departureDate, BigDecimal remainingBalance, Date currentDate);
++     public static BigDecimal calculateTotalLateAmount(List<Trip> trips, Date currentDate);
++     ```
++8. `app/src/test/java/com/traveldesk/app/domain/engine/TripCalculatorTest.java`:
++   - Comprehensive tests validating T-03, T-04, T-05 and boundary precision down to millimes.
++
++## Testing & Verification Steps:
++- Execute TDD: Write `TripCalculatorTest.java` first, verify failures, then implement `TripCalculator.java`.
++- Run: `.\gradlew.bat testDebugUnitTest --tests "com.traveldesk.app.domain.engine.TripCalculatorTest"`
++- Ensure all tests pass with 100% assertion success and zero warnings.
++- Commit with message: `feat: implement domain models and pure java TripCalculator engine`
++
++## Report Contract:
++Write your full report to `.superpowers/sdd/traveldesk/task-2-report.md`.
++Reply with ONLY:
++- Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
++- Commits created (short SHA + subject)
++- One-line test summary
++- Concerns, if any
++- Report file path
+diff --git a/.superpowers/sdd/traveldesk/task-2-report.md b/.superpowers/sdd/traveldesk/task-2-report.md
+new file mode 100644
+index 0000000..6e651aa
+--- /dev/null
++++ b/.superpowers/sdd/traveldesk/task-2-report.md
+@@ -0,0 +1,61 @@
++# Task 2 Report: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`)
++
++## 1. Overview
++Task 2 implemented the pure Java domain models and the central mathematical/business logic calculation engine `TripCalculator` according to the Cahier des Charges requirements. The domain layer has zero Android and zero Firebase dependencies, ensuring deterministic, lightning-fast execution in plain JVM unit test environments.
++
++## 2. Implemented Components
++
++### Domain Enums & Models (`app/src/main/java/com/traveldesk/app/domain/model/`)
++- `TripStatus.java`:
++  - Enum values: `PENDING`, `CONFIRMED`, `COMPLETED`.
++  - Case-insensitive string parsing (`fromString`) and lowercase string serialization helpers (`pending`, `confirmed`, `completed`) for Firestore compatibility.
++- `PaymentMethod.java`:
++  - Enum values: `CASH`, `CARD`, `TRANSFER`.
++  - Case-insensitive string parsing (`fromString`) and lowercase string serialization helpers (`cash`, `card`, `transfer`).
++- `Client.java`:
++  - Fields: `id`, `agentId`, `fullName`, `phone`, `email`, `city`, `passportNumber`, `List<String> tastes`, `Date createdAt`, `Date updatedAt`.
++  - Full and no-arg constructors for Firestore deserialization, getters/setters, defensive list copy, and `equals`/`hashCode` based on `(id, agentId)`.
++- `Trip.java`:
++  - Fields: `id`, `agentId`, `clientId`, `country`, `city`, `departureDate`, `returnDate`, `totalPrice`, `paidAmount`, `status`, `sourceSuggestionId`, `createdAt`.
++  - Default initialization to `TripStatus.PENDING` and `0.000` TND paidAmount with scale 3.
++- `Payment.java`:
++  - Fields: `id`, `agentId`, `clientId`, `tripId`, `amount`, `date`, `method`, `createdAt`.
++  - Full and no-arg constructors, `equals`/`hashCode`, default scale 3 `amount`.
++- `AISuggestion.java`:
++  - Fields: `id`, `agentId`, `clientId`, `budget`, `season`, `durationDays`, `travelers`, `country`, `city`, `reason`, `estimatedPrice`, `convertedTripId`, `createdAt`.
++  - Helper `isConverted()` checking non-empty `convertedTripId`.
++
++### Business Calculation Engine (`app/src/main/java/com/traveldesk/app/domain/engine/TripCalculator.java`)
++- **BR-09 (TND Precision & Millimes):** `SCALE = 3`, `RoundingMode.HALF_UP` strictly applied to all monetary operations.
++- **BR-02 (Remaining Balance):** `calculateRemainingBalance(BigDecimal totalPrice, BigDecimal paidAmount)`. Enforces `remaining >= 0` and non-null/non-negative arguments.
++- **BR-03 / PAY-03 / T-04 (Payment Limit):** `isPaymentAllowed(BigDecimal paymentAmount, BigDecimal remainingBalance)`. Refuses `<= 0` or `> remainingBalance`.
++- **BR-04 / TRP-04 / T-03 (Status Lifecycle):** `evaluateTripStatus(BigDecimal totalPrice, BigDecimal paidAmount, Date returnDate, Date currentDate)`:
++  - Transition to `COMPLETED` once `returnDate <= currentDate`.
++  - Transition to `CONFIRMED` when `paidAmount >= 0.30 * totalPrice`.
++  - Reversion to `PENDING` if payments deleted bring `paidAmount < 0.30 * totalPrice`.
++- **BR-05 / T-05 (Late Trip Evaluation):** `isTripLate(Date departureDate, BigDecimal remainingBalance, Date currentDate)`:
++  - Computed at runtime (never persisted). Returns true if `remainingBalance > 0` AND departure is within 15 days or past (`departureDate.getTime() <= currentDate.getTime() + 15 * 24 * 60 * 60 * 1000L`).
++- **BR-06 / DSH-03 (Late Amount Aggregation):** `calculateTotalLateAmount(List<Trip> trips, Date currentDate)`:
++  - Accurately sums remaining balances of all late trips belonging to an agent.
++
++## 3. TDD Workflow & Verification Evidence
++
++1. **Test-First Phase:**
++   - Authored `TripCalculatorTest.java` with 21 test cases targeting all business rules, boundaries, and floating-point precision edge cases.
++   - Executed `gradlew testDebugUnitTest --tests "com.traveldesk.app.domain.engine.TripCalculatorTest"`.
++   - Verified compilation failure (82 errors: missing classes/symbols `Trip`, `TripStatus`, `TripCalculator`).
++2. **Implementation Phase:**
++   - Created all domain models, enums, and `TripCalculator.java`.
++   - Ran `gradlew testDebugUnitTest --tests "com.traveldesk.app.domain.engine.TripCalculatorTest"`.
++   - Result: BUILD SUCCESSFUL, all 21 tests passed.
++3. **Domain Models Test Coverage:**
++   - Authored `DomainModelsTest.java` covering enum conversions, unknown value handling, all model constructors, getters, setters, and `isConverted` logic.
++   - Ran `gradlew testDebugUnitTest --rerun-tasks --info`.
++   - Result: 29 tests executed, 0 failures, 0 errors, 0 skipped.
++4. **Pure Java Invariant Check:**
++   - Verified imports across `com.traveldesk.app.domain`: only `java.io.*`, `java.math.*`, `java.util.*`. Zero Android/Firebase imports.
++
++## 4. Test Suite Summary
++- `com.traveldesk.app.domain.engine.TripCalculatorTest`: 21/21 passed (0.009s)
++- `com.traveldesk.app.domain.model.DomainModelsTest`: 8/8 passed (0.018s)
++- Total domain tests: 29 passed, 100% assertion success rate.
+diff --git a/app/src/main/java/com/traveldesk/app/domain/engine/TripCalculator.java b/app/src/main/java/com/traveldesk/app/domain/engine/TripCalculator.java
+new file mode 100644
+index 0000000..2e8729d
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/domain/engine/TripCalculator.java
+@@ -0,0 +1,174 @@
++package com.traveldesk.app.domain.engine;
++
++import com.traveldesk.app.domain.model.Trip;
++import com.traveldesk.app.domain.model.TripStatus;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.Date;
++import java.util.List;
++
++/**
++ * Pure Java business calculation engine for TravelDesk.
++ * Encapsulates core financial and lifecycle business rules:
++ * - BR-02: Remaining balance calculation
++ * - BR-03 / PAY-03: Payment amount validation against remaining balance
++ * - BR-04 / TRP-04: Trip lifecycle status evaluation (30% deposit rule & completion)
++ * - BR-05: Late trip determination (departure <= now + 15 days & balance > 0)
++ * - BR-06 / DSH-03: Late amount aggregation
++ * - BR-09: TND currency precision using BigDecimal scale 3 (millimes)
++ *
++ * Zero Android or Firebase dependencies.
++ */
++public final class TripCalculator {
++
++    public static final int SCALE = 3;
++    public static final RoundingMode ROUNDING_MODE = RoundingMode.HALF_UP;
++    public static final BigDecimal CONFIRMATION_THRESHOLD_RATIO = new BigDecimal("0.30");
++    public static final long LATE_WINDOW_MS = 15L * 24 * 60 * 60 * 1000L; // 15 days in milliseconds
++
++    private TripCalculator() {
++        // Prevent instantiation
++    }
++
++    /**
++     * BR-02 & BR-09: Calculates the remaining balance for a trip in TND.
++     * remainingBalance = totalPrice - paidAmount.
++     * Result is normalized to scale 3 (millimes).
++     *
++     * @param totalPrice total price of the trip (must not be null or negative)
++     * @param paidAmount amount paid so far (must not be null or negative, and <= totalPrice)
++     * @return remaining balance with scale 3
++     * @throws IllegalArgumentException if inputs are null, negative, or paidAmount > totalPrice
++     */
++    public static BigDecimal calculateRemainingBalance(BigDecimal totalPrice, BigDecimal paidAmount) {
++        if (totalPrice == null || paidAmount == null) {
++            throw new IllegalArgumentException("Total price and paid amount cannot be null");
++        }
++        if (totalPrice.compareTo(BigDecimal.ZERO) < 0 || paidAmount.compareTo(BigDecimal.ZERO) < 0) {
++            throw new IllegalArgumentException("Total price and paid amount cannot be negative");
++        }
++        BigDecimal remaining = totalPrice.subtract(paidAmount).setScale(SCALE, ROUNDING_MODE);
++        if (remaining.compareTo(BigDecimal.ZERO) < 0) {
++            throw new IllegalArgumentException("Paid amount cannot exceed total price: remaining balance cannot be negative");
++        }
++        return remaining;
++    }
++
++    /**
++     * BR-03 & PAY-03: Validates whether a payment amount is permissible.
++     * Payment must be > 0 and <= remainingBalance.
++     *
++     * @param paymentAmount proposed installment amount
++     * @param remainingBalance current remaining balance of the trip
++     * @return true if payment is strictly > 0 and <= remainingBalance, false otherwise
++     */
++    public static boolean isPaymentAllowed(BigDecimal paymentAmount, BigDecimal remainingBalance) {
++        if (paymentAmount == null || remainingBalance == null) {
++            return false;
++        }
++        if (paymentAmount.compareTo(BigDecimal.ZERO) <= 0) {
++            return false;
++        }
++        if (remainingBalance.compareTo(BigDecimal.ZERO) <= 0) {
++            return false;
++        }
++        return paymentAmount.compareTo(remainingBalance) <= 0;
++    }
++
++    /**
++     * BR-04 & TRP-04: Evaluates the lifecycle status of a trip.
++     * - Returns COMPLETED once returnDate passes (returnDate.compareTo(currentDate) <= 0).
++     * - Returns CONFIRMED when paidAmount >= 0.30 * totalPrice.
++     * - Returns PENDING otherwise (initial state or when payments deleted below 30%).
++     *
++     * @param totalPrice total price of the trip
++     * @param paidAmount total amount paid so far
++     * @param returnDate scheduled return date of the trip
++     * @param currentDate reference current date
++     * @return evaluated TripStatus
++     * @throws IllegalArgumentException if totalPrice or paidAmount is null or negative
++     */
++    public static TripStatus evaluateTripStatus(BigDecimal totalPrice, BigDecimal paidAmount,
++                                                Date returnDate, Date currentDate) {
++        if (totalPrice == null || paidAmount == null) {
++            throw new IllegalArgumentException("Total price and paid amount cannot be null");
++        }
++        if (totalPrice.compareTo(BigDecimal.ZERO) < 0 || paidAmount.compareTo(BigDecimal.ZERO) < 0) {
++            throw new IllegalArgumentException("Total price and paid amount cannot be negative");
++        }
++
++        // BR-04: Becomes COMPLETED once returnDate passes
++        if (returnDate != null && currentDate != null && returnDate.compareTo(currentDate) <= 0) {
++            return TripStatus.COMPLETED;
++        }
++
++        // Zero price trips default to PENDING
++        if (totalPrice.compareTo(BigDecimal.ZERO) == 0) {
++            return TripStatus.PENDING;
++        }
++
++        // BR-04: Becomes CONFIRMED when paidAmount >= 0.30 * totalPrice
++        BigDecimal requiredDeposit = totalPrice.multiply(CONFIRMATION_THRESHOLD_RATIO)
++                .setScale(SCALE, ROUNDING_MODE);
++        if (paidAmount.compareTo(requiredDeposit) >= 0) {
++            return TripStatus.CONFIRMED;
++        }
++
++        return TripStatus.PENDING;
++    }
++
++    /**
++     * BR-05: Determines if a trip is considered "late".
++     * A trip is late if remainingBalance > 0 AND departure is within 15 days or already past.
++     * Runtime computed only, never persisted.
++     *
++     * @param departureDate scheduled departure date
++     * @param remainingBalance current remaining balance
++     * @param currentDate reference current date
++     * @return true if late, false otherwise
++     */
++    public static boolean isTripLate(Date departureDate, BigDecimal remainingBalance, Date currentDate) {
++        if (departureDate == null || remainingBalance == null || currentDate == null) {
++            return false;
++        }
++        if (remainingBalance.compareTo(BigDecimal.ZERO) <= 0) {
++            return false;
++        }
++        long thresholdTime = currentDate.getTime() + LATE_WINDOW_MS;
++        return departureDate.getTime() <= thresholdTime;
++    }
++
++    /**
++     * BR-06 & DSH-03: Computes the total late amount across all trips belonging to an agent.
++     * Sums the remaining balances of all trips that satisfy isTripLate.
++     *
++     * @param trips list of trips
++     * @param currentDate reference current date
++     * @return sum of remaining balances of late trips, scale 3 (millimes)
++     */
++    public static BigDecimal calculateTotalLateAmount(List<Trip> trips, Date currentDate) {
++        if (trips == null || trips.isEmpty() || currentDate == null) {
++            return BigDecimal.ZERO.setScale(SCALE, ROUNDING_MODE);
++        }
++
++        BigDecimal totalLate = BigDecimal.ZERO.setScale(SCALE, ROUNDING_MODE);
++        for (Trip trip : trips) {
++            if (trip == null || trip.getTotalPrice() == null) {
++                continue;
++            }
++            BigDecimal paid = trip.getPaidAmount() != null ? trip.getPaidAmount() : BigDecimal.ZERO;
++            BigDecimal remaining;
++            try {
++                remaining = calculateRemainingBalance(trip.getTotalPrice(), paid);
++            } catch (IllegalArgumentException e) {
++                continue;
++            }
++
++            if (isTripLate(trip.getDepartureDate(), remaining, currentDate)) {
++                totalLate = totalLate.add(remaining);
++            }
++        }
++        return totalLate.setScale(SCALE, ROUNDING_MODE);
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/domain/model/AISuggestion.java b/app/src/main/java/com/traveldesk/app/domain/model/AISuggestion.java
+new file mode 100644
+index 0000000..373f639
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/domain/model/AISuggestion.java
+@@ -0,0 +1,198 @@
++package com.traveldesk.app.domain.model;
++
++import java.io.Serializable;
++import java.math.BigDecimal;
++import java.util.Date;
++import java.util.Objects;
++
++/**
++ * Domain model representing an AI-generated destination recommendation.
++ * Pure Java with zero Android/Firebase dependencies.
++ */
++public class AISuggestion implements Serializable {
++
++    private String id;
++    private String agentId;
++    private String clientId;
++    private BigDecimal budget;
++    private String season;
++    private int durationDays;
++    private int travelers;
++    private String country;
++    private String city;
++    private String reason;
++    private BigDecimal estimatedPrice;
++    private String convertedTripId;
++    private Date createdAt;
++
++    /**
++     * Default constructor required for reflection / serialization.
++     */
++    public AISuggestion() {
++    }
++
++    /**
++     * Full constructor.
++     */
++    public AISuggestion(String id, String agentId, String clientId, BigDecimal budget,
++                        String season, int durationDays, int travelers, String country,
++                        String city, String reason, BigDecimal estimatedPrice,
++                        String convertedTripId, Date createdAt) {
++        this.id = id;
++        this.agentId = agentId;
++        this.clientId = clientId;
++        this.budget = budget;
++        this.season = season;
++        this.durationDays = durationDays;
++        this.travelers = travelers;
++        this.country = country;
++        this.city = city;
++        this.reason = reason;
++        this.estimatedPrice = estimatedPrice;
++        this.convertedTripId = convertedTripId;
++        this.createdAt = createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    // Getters and Setters
++
++    public String getId() {
++        return id;
++    }
++
++    public void setId(String id) {
++        this.id = id;
++    }
++
++    public String getAgentId() {
++        return agentId;
++    }
++
++    public void setAgentId(String agentId) {
++        this.agentId = agentId;
++    }
++
++    public String getClientId() {
++        return clientId;
++    }
++
++    public void setClientId(String clientId) {
++        this.clientId = clientId;
++    }
++
++    public BigDecimal getBudget() {
++        return budget;
++    }
++
++    public void setBudget(BigDecimal budget) {
++        this.budget = budget;
++    }
++
++    public String getSeason() {
++        return season;
++    }
++
++    public void setSeason(String season) {
++        this.season = season;
++    }
++
++    public int getDurationDays() {
++        return durationDays;
++    }
++
++    public void setDurationDays(int durationDays) {
++        this.durationDays = durationDays;
++    }
++
++    public int getTravelers() {
++        return travelers;
++    }
++
++    public void setTravelers(int travelers) {
++        this.travelers = travelers;
++    }
++
++    public String getCountry() {
++        return country;
++    }
++
++    public void setCountry(String country) {
++        this.country = country;
++    }
++
++    public String getCity() {
++        return city;
++    }
++
++    public void setCity(String city) {
++        this.city = city;
++    }
++
++    public String getReason() {
++        return reason;
++    }
++
++    public void setReason(String reason) {
++        this.reason = reason;
++    }
++
++    public BigDecimal getEstimatedPrice() {
++        return estimatedPrice;
++    }
++
++    public void setEstimatedPrice(BigDecimal estimatedPrice) {
++        this.estimatedPrice = estimatedPrice;
++    }
++
++    public String getConvertedTripId() {
++        return convertedTripId;
++    }
++
++    public void setConvertedTripId(String convertedTripId) {
++        this.convertedTripId = convertedTripId;
++    }
++
++    public Date getCreatedAt() {
++        return createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    public void setCreatedAt(Date createdAt) {
++        this.createdAt = createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    public boolean isConverted() {
++        return convertedTripId != null && !convertedTripId.trim().isEmpty();
++    }
++
++    @Override
++    public boolean equals(Object o) {
++        if (this == o) return true;
++        if (o == null || getClass() != o.getClass()) return false;
++        AISuggestion that = (AISuggestion) o;
++        return Objects.equals(id, that.id) &&
++                Objects.equals(agentId, that.agentId);
++    }
++
++    @Override
++    public int hashCode() {
++        return Objects.hash(id, agentId);
++    }
++
++    @Override
++    public String toString() {
++        return "AISuggestion{" +
++                "id='" + id + '\'' +
++                ", agentId='" + agentId + '\'' +
++                ", clientId='" + clientId + '\'' +
++                ", budget=" + budget +
++                ", season='" + season + '\'' +
++                ", durationDays=" + durationDays +
++                ", travelers=" + travelers +
++                ", country='" + country + '\'' +
++                ", city='" + city + '\'' +
++                ", reason='" + reason + '\'' +
++                ", estimatedPrice=" + estimatedPrice +
++                ", convertedTripId='" + convertedTripId + '\'' +
++                ", createdAt=" + createdAt +
++                '}';
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/domain/model/Client.java b/app/src/main/java/com/traveldesk/app/domain/model/Client.java
+new file mode 100644
+index 0000000..a306254
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/domain/model/Client.java
+@@ -0,0 +1,165 @@
++package com.traveldesk.app.domain.model;
++
++import java.io.Serializable;
++import java.util.ArrayList;
++import java.util.Date;
++import java.util.List;
++import java.util.Objects;
++
++/**
++ * Domain model representing a client managed by a travel agent.
++ * Pure Java with zero Android/Firebase dependencies.
++ */
++public class Client implements Serializable {
++
++    private String id;
++    private String agentId;
++    private String fullName;
++    private String phone;
++    private String email;
++    private String city;
++    private String passportNumber;
++    private List<String> tastes;
++    private Date createdAt;
++    private Date updatedAt;
++
++    /**
++     * Default constructor required for serialization / reflection.
++     */
++    public Client() {
++        this.tastes = new ArrayList<>();
++    }
++
++    /**
++     * Full constructor.
++     */
++    public Client(String id, String agentId, String fullName, String phone, String email,
++                  String city, String passportNumber, List<String> tastes,
++                  Date createdAt, Date updatedAt) {
++        this.id = id;
++        this.agentId = agentId;
++        this.fullName = fullName;
++        this.phone = phone;
++        this.email = email;
++        this.city = city;
++        this.passportNumber = passportNumber;
++        this.tastes = tastes != null ? new ArrayList<>(tastes) : new ArrayList<>();
++        this.createdAt = createdAt != null ? new Date(createdAt.getTime()) : null;
++        this.updatedAt = updatedAt != null ? new Date(updatedAt.getTime()) : null;
++    }
++
++    // Getters and Setters
++
++    public String getId() {
++        return id;
++    }
++
++    public void setId(String id) {
++        this.id = id;
++    }
++
++    public String getAgentId() {
++        return agentId;
++    }
++
++    public void setAgentId(String agentId) {
++        this.agentId = agentId;
++    }
++
++    public String getFullName() {
++        return fullName;
++    }
++
++    public void setFullName(String fullName) {
++        this.fullName = fullName;
++    }
++
++    public String getPhone() {
++        return phone;
++    }
++
++    public void setPhone(String phone) {
++        this.phone = phone;
++    }
++
++    public String getEmail() {
++        return email;
++    }
++
++    public void setEmail(String email) {
++        this.email = email;
++    }
++
++    public String getCity() {
++        return city;
++    }
++
++    public void setCity(String city) {
++        this.city = city;
++    }
++
++    public String getPassportNumber() {
++        return passportNumber;
++    }
++
++    public void setPassportNumber(String passportNumber) {
++        this.passportNumber = passportNumber;
++    }
++
++    public List<String> getTastes() {
++        if (tastes == null) {
++            tastes = new ArrayList<>();
++        }
++        return tastes;
++    }
++
++    public void setTastes(List<String> tastes) {
++        this.tastes = tastes != null ? new ArrayList<>(tastes) : new ArrayList<>();
++    }
++
++    public Date getCreatedAt() {
++        return createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    public void setCreatedAt(Date createdAt) {
++        this.createdAt = createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    public Date getUpdatedAt() {
++        return updatedAt != null ? new Date(updatedAt.getTime()) : null;
++    }
++
++    public void setUpdatedAt(Date updatedAt) {
++        this.updatedAt = updatedAt != null ? new Date(updatedAt.getTime()) : null;
++    }
++
++    @Override
++    public boolean equals(Object o) {
++        if (this == o) return true;
++        if (o == null || getClass() != o.getClass()) return false;
++        Client client = (Client) o;
++        return Objects.equals(id, client.id) &&
++                Objects.equals(agentId, client.agentId);
++    }
++
++    @Override
++    public int hashCode() {
++        return Objects.hash(id, agentId);
++    }
++
++    @Override
++    public String toString() {
++        return "Client{" +
++                "id='" + id + '\'' +
++                ", agentId='" + agentId + '\'' +
++                ", fullName='" + fullName + '\'' +
++                ", phone='" + phone + '\'' +
++                ", email='" + email + '\'' +
++                ", city='" + city + '\'' +
++                ", passportNumber='" + (passportNumber != null ? "***" : "null") + '\'' +
++                ", tastes=" + tastes +
++                ", createdAt=" + createdAt +
++                ", updatedAt=" + updatedAt +
++                '}';
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/domain/model/Payment.java b/app/src/main/java/com/traveldesk/app/domain/model/Payment.java
+new file mode 100644
+index 0000000..e568b58
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/domain/model/Payment.java
+@@ -0,0 +1,139 @@
++package com.traveldesk.app.domain.model;
++
++import java.io.Serializable;
++import java.math.BigDecimal;
++import java.util.Date;
++import java.util.Objects;
++
++/**
++ * Domain model representing a financial payment installment for a trip.
++ * Pure Java with zero Android/Firebase dependencies.
++ */
++public class Payment implements Serializable {
++
++    private String id;
++    private String agentId;
++    private String clientId;
++    private String tripId;
++    private BigDecimal amount;
++    private Date date;
++    private PaymentMethod method;
++    private Date createdAt;
++
++    /**
++     * Default constructor required for reflection / serialization.
++     */
++    public Payment() {
++        this.method = PaymentMethod.CASH;
++        this.amount = BigDecimal.ZERO.setScale(3, java.math.RoundingMode.HALF_UP);
++    }
++
++    /**
++     * Full constructor.
++     */
++    public Payment(String id, String agentId, String clientId, String tripId,
++                   BigDecimal amount, Date date, PaymentMethod method, Date createdAt) {
++        this.id = id;
++        this.agentId = agentId;
++        this.clientId = clientId;
++        this.tripId = tripId;
++        this.amount = amount;
++        this.date = date != null ? new Date(date.getTime()) : null;
++        this.method = method != null ? method : PaymentMethod.CASH;
++        this.createdAt = createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    // Getters and Setters
++
++    public String getId() {
++        return id;
++    }
++
++    public void setId(String id) {
++        this.id = id;
++    }
++
++    public String getAgentId() {
++        return agentId;
++    }
++
++    public void setAgentId(String agentId) {
++        this.agentId = agentId;
++    }
++
++    public String getClientId() {
++        return clientId;
++    }
++
++    public void setClientId(String clientId) {
++        this.clientId = clientId;
++    }
++
++    public String getTripId() {
++        return tripId;
++    }
++
++    public void setTripId(String tripId) {
++        this.tripId = tripId;
++    }
++
++    public BigDecimal getAmount() {
++        return amount;
++    }
++
++    public void setAmount(BigDecimal amount) {
++        this.amount = amount;
++    }
++
++    public Date getDate() {
++        return date != null ? new Date(date.getTime()) : null;
++    }
++
++    public void setDate(Date date) {
++        this.date = date != null ? new Date(date.getTime()) : null;
++    }
++
++    public PaymentMethod getMethod() {
++        return method;
++    }
++
++    public void setMethod(PaymentMethod method) {
++        this.method = method;
++    }
++
++    public Date getCreatedAt() {
++        return createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    public void setCreatedAt(Date createdAt) {
++        this.createdAt = createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    @Override
++    public boolean equals(Object o) {
++        if (this == o) return true;
++        if (o == null || getClass() != o.getClass()) return false;
++        Payment payment = (Payment) o;
++        return Objects.equals(id, payment.id) &&
++                Objects.equals(agentId, payment.agentId);
++    }
++
++    @Override
++    public int hashCode() {
++        return Objects.hash(id, agentId);
++    }
++
++    @Override
++    public String toString() {
++        return "Payment{" +
++                "id='" + id + '\'' +
++                ", agentId='" + agentId + '\'' +
++                ", clientId='" + clientId + '\'' +
++                ", tripId='" + tripId + '\'' +
++                ", amount=" + amount +
++                ", date=" + date +
++                ", method=" + method +
++                ", createdAt=" + createdAt +
++                '}';
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/domain/model/PaymentMethod.java b/app/src/main/java/com/traveldesk/app/domain/model/PaymentMethod.java
+new file mode 100644
+index 0000000..c439eed
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/domain/model/PaymentMethod.java
+@@ -0,0 +1,47 @@
++package com.traveldesk.app.domain.model;
++
++/**
++ * Payment method: CASH, CARD, or TRANSFER.
++ * Pure Java enum with zero Android/Firebase dependencies.
++ */
++public enum PaymentMethod {
++    CASH("cash"),
++    CARD("card"),
++    TRANSFER("transfer");
++
++    private final String value;
++
++    PaymentMethod(String value) {
++        this.value = value;
++    }
++
++    public String getValue() {
++        return value;
++    }
++
++    /**
++     * Parses a string representation (e.g. "cash", "card", "transfer") into PaymentMethod.
++     * Case-insensitive.
++     *
++     * @param text string to parse
++     * @return matching PaymentMethod, or null if text is null
++     * @throws IllegalArgumentException if text does not match any PaymentMethod
++     */
++    public static PaymentMethod fromString(String text) {
++        if (text == null || text.trim().isEmpty()) {
++            return null;
++        }
++        String normalized = text.trim();
++        for (PaymentMethod method : PaymentMethod.values()) {
++            if (method.value.equalsIgnoreCase(normalized) || method.name().equalsIgnoreCase(normalized)) {
++                return method;
++            }
++        }
++        throw new IllegalArgumentException("Unknown PaymentMethod: " + text);
++    }
++
++    @Override
++    public String toString() {
++        return value;
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/domain/model/Trip.java b/app/src/main/java/com/traveldesk/app/domain/model/Trip.java
+new file mode 100644
+index 0000000..365779a
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/domain/model/Trip.java
+@@ -0,0 +1,184 @@
++package com.traveldesk.app.domain.model;
++
++import java.io.Serializable;
++import java.math.BigDecimal;
++import java.util.Date;
++import java.util.Objects;
++
++/**
++ * Domain model representing a booked trip.
++ * Pure Java with zero Android/Firebase dependencies.
++ */
++public class Trip implements Serializable {
++
++    private String id;
++    private String agentId;
++    private String clientId;
++    private String country;
++    private String city;
++    private Date departureDate;
++    private Date returnDate;
++    private BigDecimal totalPrice;
++    private BigDecimal paidAmount;
++    private TripStatus status;
++    private String sourceSuggestionId;
++    private Date createdAt;
++
++    /**
++     * Default constructor required for reflection / serialization.
++     */
++    public Trip() {
++        this.status = TripStatus.PENDING;
++        this.paidAmount = BigDecimal.ZERO.setScale(3, java.math.RoundingMode.HALF_UP);
++    }
++
++    /**
++     * Full constructor.
++     */
++    public Trip(String id, String agentId, String clientId, String country, String city,
++                Date departureDate, Date returnDate, BigDecimal totalPrice, BigDecimal paidAmount,
++                TripStatus status, String sourceSuggestionId, Date createdAt) {
++        this.id = id;
++        this.agentId = agentId;
++        this.clientId = clientId;
++        this.country = country;
++        this.city = city;
++        this.departureDate = departureDate != null ? new Date(departureDate.getTime()) : null;
++        this.returnDate = returnDate != null ? new Date(returnDate.getTime()) : null;
++        this.totalPrice = totalPrice;
++        this.paidAmount = paidAmount;
++        this.status = status != null ? status : TripStatus.PENDING;
++        this.sourceSuggestionId = sourceSuggestionId;
++        this.createdAt = createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    // Getters and Setters
++
++    public String getId() {
++        return id;
++    }
++
++    public void setId(String id) {
++        this.id = id;
++    }
++
++    public String getAgentId() {
++        return agentId;
++    }
++
++    public void setAgentId(String agentId) {
++        this.agentId = agentId;
++    }
++
++    public String getClientId() {
++        return clientId;
++    }
++
++    public void setClientId(String clientId) {
++        this.clientId = clientId;
++    }
++
++    public String getCountry() {
++        return country;
++    }
++
++    public void setCountry(String country) {
++        this.country = country;
++    }
++
++    public String getCity() {
++        return city;
++    }
++
++    public void setCity(String city) {
++        this.city = city;
++    }
++
++    public Date getDepartureDate() {
++        return departureDate != null ? new Date(departureDate.getTime()) : null;
++    }
++
++    public void setDepartureDate(Date departureDate) {
++        this.departureDate = departureDate != null ? new Date(departureDate.getTime()) : null;
++    }
++
++    public Date getReturnDate() {
++        return returnDate != null ? new Date(returnDate.getTime()) : null;
++    }
++
++    public void setReturnDate(Date returnDate) {
++        this.returnDate = returnDate != null ? new Date(returnDate.getTime()) : null;
++    }
++
++    public BigDecimal getTotalPrice() {
++        return totalPrice;
++    }
++
++    public void setTotalPrice(BigDecimal totalPrice) {
++        this.totalPrice = totalPrice;
++    }
++
++    public BigDecimal getPaidAmount() {
++        return paidAmount;
++    }
++
++    public void setPaidAmount(BigDecimal paidAmount) {
++        this.paidAmount = paidAmount;
++    }
++
++    public TripStatus getStatus() {
++        return status;
++    }
++
++    public void setStatus(TripStatus status) {
++        this.status = status;
++    }
++
++    public String getSourceSuggestionId() {
++        return sourceSuggestionId;
++    }
++
++    public void setSourceSuggestionId(String sourceSuggestionId) {
++        this.sourceSuggestionId = sourceSuggestionId;
++    }
++
++    public Date getCreatedAt() {
++        return createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    public void setCreatedAt(Date createdAt) {
++        this.createdAt = createdAt != null ? new Date(createdAt.getTime()) : null;
++    }
++
++    @Override
++    public boolean equals(Object o) {
++        if (this == o) return true;
++        if (o == null || getClass() != o.getClass()) return false;
++        Trip trip = (Trip) o;
++        return Objects.equals(id, trip.id) &&
++                Objects.equals(agentId, trip.agentId);
++    }
++
++    @Override
++    public int hashCode() {
++        return Objects.hash(id, agentId);
++    }
++
++    @Override
++    public String toString() {
++        return "Trip{" +
++                "id='" + id + '\'' +
++                ", agentId='" + agentId + '\'' +
++                ", clientId='" + clientId + '\'' +
++                ", country='" + country + '\'' +
++                ", city='" + city + '\'' +
++                ", departureDate=" + departureDate +
++                ", returnDate=" + returnDate +
++                ", totalPrice=" + totalPrice +
++                ", paidAmount=" + paidAmount +
++                ", status=" + status +
++                ", sourceSuggestionId='" + sourceSuggestionId + '\'' +
++                ", createdAt=" + createdAt +
++                '}';
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/domain/model/TripStatus.java b/app/src/main/java/com/traveldesk/app/domain/model/TripStatus.java
+new file mode 100644
+index 0000000..1dcce53
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/domain/model/TripStatus.java
+@@ -0,0 +1,47 @@
++package com.traveldesk.app.domain.model;
++
++/**
++ * Trip lifecycle status: PENDING, CONFIRMED, or COMPLETED.
++ * Pure Java enum with zero Android/Firebase dependencies.
++ */
++public enum TripStatus {
++    PENDING("pending"),
++    CONFIRMED("confirmed"),
++    COMPLETED("completed");
++
++    private final String value;
++
++    TripStatus(String value) {
++        this.value = value;
++    }
++
++    public String getValue() {
++        return value;
++    }
++
++    /**
++     * Parses a string representation (e.g. "pending", "confirmed", "completed") into TripStatus.
++     * Case-insensitive.
++     *
++     * @param text string to parse
++     * @return matching TripStatus, or null if text is null
++     * @throws IllegalArgumentException if text does not match any TripStatus
++     */
++    public static TripStatus fromString(String text) {
++        if (text == null || text.trim().isEmpty()) {
++            return null;
++        }
++        String normalized = text.trim();
++        for (TripStatus status : TripStatus.values()) {
++            if (status.value.equalsIgnoreCase(normalized) || status.name().equalsIgnoreCase(normalized)) {
++                return status;
++            }
++        }
++        throw new IllegalArgumentException("Unknown TripStatus: " + text);
++    }
++
++    @Override
++    public String toString() {
++        return value;
++    }
++}
+diff --git a/app/src/test/java/com/traveldesk/app/domain/engine/TripCalculatorTest.java b/app/src/test/java/com/traveldesk/app/domain/engine/TripCalculatorTest.java
+new file mode 100644
+index 0000000..bc22dfb
+--- /dev/null
++++ b/app/src/test/java/com/traveldesk/app/domain/engine/TripCalculatorTest.java
+@@ -0,0 +1,377 @@
++package com.traveldesk.app.domain.engine;
++
++import com.traveldesk.app.domain.model.Trip;
++import com.traveldesk.app.domain.model.TripStatus;
++
++import org.junit.Before;
++import org.junit.Test;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.Date;
++import java.util.List;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertTrue;
++
++/**
++ * Pure Java unit tests for TripCalculator.
++ * Covers BR-02, BR-03, BR-04, BR-05, BR-06, BR-09 and acceptance criteria T-03, T-04, T-05.
++ * Zero Android/Firebase dependencies.
++ */
++public class TripCalculatorTest {
++
++    private Date now;
++    private static final long ONE_DAY_MS = 24L * 60 * 60 * 1000L;
++
++    @Before
++    public void setUp() {
++        now = new Date(1731697200000L); // Fixed reference date: 2024-11-15 19:00:00 UTC
++    }
++
++    // =========================================================================
++    // BR-02 & BR-09: Remaining Balance and TND Precision (3 decimal places)
++    // =========================================================================
++
++    @Test
++    public void testRemainingBalanceCalculation() {
++        // Spec test: 3,000 TND - 1,000 TND = 2,000 TND
++        BigDecimal totalPrice = new BigDecimal("3000.000");
++        BigDecimal paidAmount = new BigDecimal("1000.000");
++        BigDecimal expectedBalance = new BigDecimal("2000.000");
++
++        BigDecimal balance = TripCalculator.calculateRemainingBalance(totalPrice, paidAmount);
++
++        assertEquals(0, expectedBalance.compareTo(balance));
++        assertEquals(3, balance.scale());
++    }
++
++    @Test
++    public void testRemainingBalanceMillimesPrecision() {
++        // Check 3 decimal places (millimes) precision: 1 TND = 1,000 millimes
++        BigDecimal totalPrice = new BigDecimal("1500.550");
++        BigDecimal paidAmount = new BigDecimal("500.225");
++        BigDecimal expectedBalance = new BigDecimal("1000.325");
++
++        BigDecimal balance = TripCalculator.calculateRemainingBalance(totalPrice, paidAmount);
++
++        assertEquals(0, expectedBalance.compareTo(balance));
++        assertEquals(3, balance.scale());
++    }
++
++    @Test
++    public void testRemainingBalanceFullyPaid() {
++        BigDecimal totalPrice = new BigDecimal("2500.000");
++        BigDecimal paidAmount = new BigDecimal("2500.000");
++        BigDecimal expectedBalance = new BigDecimal("0.000");
++
++        BigDecimal balance = TripCalculator.calculateRemainingBalance(totalPrice, paidAmount);
++
++        assertEquals(0, expectedBalance.compareTo(balance));
++    }
++
++    @Test
++    public void testRemainingBalanceZeroPaid() {
++        BigDecimal totalPrice = new BigDecimal("1200.000");
++        BigDecimal paidAmount = BigDecimal.ZERO;
++        BigDecimal expectedBalance = new BigDecimal("1200.000");
++
++        BigDecimal balance = TripCalculator.calculateRemainingBalance(totalPrice, paidAmount);
++
++        assertEquals(0, expectedBalance.compareTo(balance));
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testRemainingBalanceThrowsWhenPaidExceedsTotal() {
++        // Invariant: remaining balance must not be negative
++        BigDecimal totalPrice = new BigDecimal("1000.000");
++        BigDecimal paidAmount = new BigDecimal("1000.001");
++
++        TripCalculator.calculateRemainingBalance(totalPrice, paidAmount);
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testRemainingBalanceThrowsOnNullTotalPrice() {
++        TripCalculator.calculateRemainingBalance(null, new BigDecimal("100.000"));
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testRemainingBalanceThrowsOnNullPaidAmount() {
++        TripCalculator.calculateRemainingBalance(new BigDecimal("100.000"), null);
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testRemainingBalanceThrowsOnNegativeTotalPrice() {
++        TripCalculator.calculateRemainingBalance(new BigDecimal("-100.000"), new BigDecimal("0.000"));
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testRemainingBalanceThrowsOnNegativePaidAmount() {
++        TripCalculator.calculateRemainingBalance(new BigDecimal("100.000"), new BigDecimal("-10.000"));
++    }
++
++    // =========================================================================
++    // BR-03 & PAY-03 (T-04): Payment Limit Validation
++    // =========================================================================
++
++    @Test
++    public void testPaymentRefusedWhenExceedingBalance_T04() {
++        // Acceptance Test T-04: Total 1,000, paid 400. Payment 700 rejected, remaining is 600.
++        BigDecimal totalPrice = new BigDecimal("1000.000");
++        BigDecimal paidAmount = new BigDecimal("400.000");
++        BigDecimal remainingBalance = TripCalculator.calculateRemainingBalance(totalPrice, paidAmount);
++
++        assertEquals(0, new BigDecimal("600.000").compareTo(remainingBalance));
++
++        // Payment 700.000 > 600.000 -> must be refused
++        boolean allowed = TripCalculator.isPaymentAllowed(new BigDecimal("700.000"), remainingBalance);
++        assertFalse("Payment exceeding balance must be refused", allowed);
++
++        // Boundary: 600.001 TND > 600.000 TND -> refused
++        assertFalse("Payment 1 millime over balance must be refused",
++                TripCalculator.isPaymentAllowed(new BigDecimal("600.001"), remainingBalance));
++
++        // Exact match: 600.000 TND -> allowed
++        assertTrue("Payment exactly equal to balance must be allowed",
++                TripCalculator.isPaymentAllowed(new BigDecimal("600.000"), remainingBalance));
++
++        // Under match: 599.999 TND -> allowed
++        assertTrue("Payment under balance must be allowed",
++                TripCalculator.isPaymentAllowed(new BigDecimal("599.999"), remainingBalance));
++    }
++
++    @Test
++    public void testPaymentRefusedWhenZeroOrNegative() {
++        BigDecimal remainingBalance = new BigDecimal("500.000");
++
++        assertFalse("Zero payment must be refused",
++                TripCalculator.isPaymentAllowed(BigDecimal.ZERO, remainingBalance));
++        assertFalse("Zero payment with scale 3 must be refused",
++                TripCalculator.isPaymentAllowed(new BigDecimal("0.000"), remainingBalance));
++        assertFalse("Negative payment must be refused",
++                TripCalculator.isPaymentAllowed(new BigDecimal("-50.000"), remainingBalance));
++    }
++
++    @Test
++    public void testPaymentRefusedOnNullInputs() {
++        assertFalse("Null payment must be refused",
++                TripCalculator.isPaymentAllowed(null, new BigDecimal("100.000")));
++        assertFalse("Null balance must be refused",
++                TripCalculator.isPaymentAllowed(new BigDecimal("100.000"), null));
++        assertFalse("Both null must be refused",
++                TripCalculator.isPaymentAllowed(null, null));
++    }
++
++    @Test
++    public void testPaymentRefusedWhenRemainingBalanceIsZero() {
++        assertFalse("Payment must be refused when balance is zero",
++                TripCalculator.isPaymentAllowed(new BigDecimal("10.000"), BigDecimal.ZERO));
++    }
++
++    // =========================================================================
++    // BR-04 & TRP-04 (T-03): Trip Status Lifecycle & 30% Confirmation Rule
++    // =========================================================================
++
++    @Test
++    public void testStatusConfirmedAtThirtyPercent_T03() {
++        // Acceptance Test T-03:
++        // A trip of 3,000 TND stays PENDING at 800 TND, and transitions to CONFIRMED at 900 TND (30%).
++        BigDecimal totalPrice = new BigDecimal("3000.000");
++        Date futureReturn = new Date(now.getTime() + 30 * ONE_DAY_MS);
++
++        // 800 TND paid (26.67%) -> PENDING
++        TripStatus status800 = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("800.000"), futureReturn, now);
++        assertEquals(TripStatus.PENDING, status800);
++
++        // 899.999 TND paid (just below 30%) -> PENDING
++        TripStatus status899 = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("899.999"), futureReturn, now);
++        assertEquals(TripStatus.PENDING, status899);
++
++        // Exactly 900.000 TND paid (30.00%) -> CONFIRMED
++        TripStatus status900 = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("900.000"), futureReturn, now);
++        assertEquals(TripStatus.CONFIRMED, status900);
++
++        // 900.001 TND paid (just above 30%) -> CONFIRMED
++        TripStatus status900Plus = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("900.001"), futureReturn, now);
++        assertEquals(TripStatus.CONFIRMED, status900Plus);
++
++        // Fully paid -> CONFIRMED (when returnDate is still in future)
++        TripStatus statusFull = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("3000.000"), futureReturn, now);
++        assertEquals(TripStatus.CONFIRMED, statusFull);
++    }
++
++    @Test
++    public void testStatusFloatingPointPrecisionEdgeCase() {
++        // Review Focus 1:
++        // A trip of 1,000.000 TND with paid amount of 299.999 TND must remain PENDING;
++        // exactly 300.000 TND becomes CONFIRMED.
++        BigDecimal totalPrice = new BigDecimal("1000.000");
++        Date futureReturn = new Date(now.getTime() + 10 * ONE_DAY_MS);
++
++        TripStatus statusPending = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("299.999"), futureReturn, now);
++        assertEquals(TripStatus.PENDING, statusPending);
++
++        TripStatus statusConfirmed = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("300.000"), futureReturn, now);
++        assertEquals(TripStatus.CONFIRMED, statusConfirmed);
++    }
++
++    @Test
++    public void testStatusRevertsToPendingWhenPaymentDeleted() {
++        // BR-04: Reverts to PENDING if a payment deletion brings paidAmount < 0.30 * totalPrice
++        BigDecimal totalPrice = new BigDecimal("3000.000");
++        Date futureReturn = new Date(now.getTime() + 20 * ONE_DAY_MS);
++
++        // Initial state: 1,000.000 TND paid -> CONFIRMED
++        TripStatus initialStatus = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("1000.000"), futureReturn, now);
++        assertEquals(TripStatus.CONFIRMED, initialStatus);
++
++        // Payment of 300.000 deleted -> new paidAmount = 700.000 (< 900.000) -> reverts to PENDING
++        BigDecimal updatedPaid = new BigDecimal("700.000");
++        TripStatus revertedStatus = TripCalculator.evaluateTripStatus(
++                totalPrice, updatedPaid, futureReturn, now);
++        assertEquals(TripStatus.PENDING, revertedStatus);
++    }
++
++    @Test
++    public void testStatusCompletedWhenReturnDatePassed() {
++        // BR-04: Becomes COMPLETED once the returnDate passes (returnDate.compareTo(currentDate) <= 0)
++        BigDecimal totalPrice = new BigDecimal("2000.000");
++        BigDecimal paidAmount = new BigDecimal("1500.000");
++
++        // Return date 1 day in the past
++        Date pastReturn = new Date(now.getTime() - ONE_DAY_MS);
++        TripStatus completedStatus = TripCalculator.evaluateTripStatus(
++                totalPrice, paidAmount, pastReturn, now);
++        assertEquals(TripStatus.COMPLETED, completedStatus);
++
++        // Return date is right now (exact boundary returnDate <= currentDate)
++        TripStatus exactReturnStatus = TripCalculator.evaluateTripStatus(
++                totalPrice, paidAmount, now, now);
++        assertEquals(TripStatus.COMPLETED, exactReturnStatus);
++
++        // Even with partial payment below 30%, if returnDate has passed, trip is COMPLETED
++        TripStatus underpaidPast = TripCalculator.evaluateTripStatus(
++                totalPrice, new BigDecimal("200.000"), pastReturn, now);
++        assertEquals(TripStatus.COMPLETED, underpaidPast);
++    }
++
++    // =========================================================================
++    // BR-05 (T-05): Late Trip Evaluation (15-day window)
++    // =========================================================================
++
++    @Test
++    public void testLateTripEvaluation_T05() {
++        // Acceptance Test T-05:
++        // A trip is late if remainingBalance > 0 AND departure is within 15 days or already past.
++
++        BigDecimal positiveBalance = new BigDecimal("500.000");
++        BigDecimal zeroBalance = new BigDecimal("0.000");
++
++        // Case 1: Departure in 10 days with balance 500 -> LATE (T-05)
++        Date departureIn10Days = new Date(now.getTime() + 10 * ONE_DAY_MS);
++        assertTrue("Departure in 10 days with balance must be late",
++                TripCalculator.isTripLate(departureIn10Days, positiveBalance, now));
++
++        // Case 2: Departure in 20 days with balance 500 -> NOT LATE (T-05)
++        Date departureIn20Days = new Date(now.getTime() + 20 * ONE_DAY_MS);
++        assertFalse("Departure in 20 days with balance must NOT be late",
++                TripCalculator.isTripLate(departureIn20Days, positiveBalance, now));
++
++        // Case 3: Departure in exactly 15 days (exact boundary) -> LATE
++        Date departureIn15Days = new Date(now.getTime() + 15 * ONE_DAY_MS);
++        assertTrue("Departure at exactly 15 days boundary must be late",
++                TripCalculator.isTripLate(departureIn15Days, positiveBalance, now));
++
++        // Case 4: Departure in 15 days + 1 millisecond -> NOT LATE
++        Date departureOver15Days = new Date(now.getTime() + 15 * ONE_DAY_MS + 1L);
++        assertFalse("Departure just over 15 days must NOT be late",
++                TripCalculator.isTripLate(departureOver15Days, positiveBalance, now));
++
++        // Case 5: Departure in the past (-2 days) with balance 500 -> LATE
++        Date departureInPast = new Date(now.getTime() - 2 * ONE_DAY_MS);
++        assertTrue("Departure in the past with remaining balance must be late",
++                TripCalculator.isTripLate(departureInPast, positiveBalance, now));
++
++        // Case 6: Departure in 5 days but remainingBalance == 0 -> NOT LATE (fully paid)
++        Date departureIn5Days = new Date(now.getTime() + 5 * ONE_DAY_MS);
++        assertFalse("Fully paid trip must NOT be late even if departing soon",
++                TripCalculator.isTripLate(departureIn5Days, zeroBalance, now));
++
++        // Case 7: Departure in the past but remainingBalance == 0 -> NOT LATE
++        assertFalse("Fully paid trip must NOT be late even if in past",
++                TripCalculator.isTripLate(departureInPast, zeroBalance, now));
++    }
++
++    @Test
++    public void testLateTripNullHandling() {
++        Date future = new Date(now.getTime() + 5 * ONE_DAY_MS);
++        BigDecimal balance = new BigDecimal("300.000");
++
++        assertFalse(TripCalculator.isTripLate(null, balance, now));
++        assertFalse(TripCalculator.isTripLate(future, null, now));
++        assertFalse(TripCalculator.isTripLate(future, balance, null));
++    }
++
++    // =========================================================================
++    // BR-06 & DSH-03: Late Amount Aggregation
++    // =========================================================================
++
++    @Test
++    public void testTotalLateAmountAggregation() {
++        // BR-06: Sum of remaining balances of all late trips belonging to an agent.
++
++        Trip tripLate1 = new Trip();
++        tripLate1.setId("t1");
++        tripLate1.setTotalPrice(new BigDecimal("2000.000"));
++        tripLate1.setPaidAmount(new BigDecimal("500.000")); // remaining = 1500
++        tripLate1.setDepartureDate(new Date(now.getTime() + 5 * ONE_DAY_MS)); // late (in 5 days)
++
++        Trip tripNotLateFarFuture = new Trip();
++        tripNotLateFarFuture.setId("t2");
++        tripNotLateFarFuture.setTotalPrice(new BigDecimal("3000.000"));
++        tripNotLateFarFuture.setPaidAmount(new BigDecimal("1000.000")); // remaining = 2000
++        tripNotLateFarFuture.setDepartureDate(new Date(now.getTime() + 30 * ONE_DAY_MS)); // not late (in 30 days)
++
++        Trip tripLatePast = new Trip();
++        tripLatePast.setId("t3");
++        tripLatePast.setTotalPrice(new BigDecimal("1000.000"));
++        tripLatePast.setPaidAmount(new BigDecimal("200.000")); // remaining = 800
++        tripLatePast.setDepartureDate(new Date(now.getTime() - 2 * ONE_DAY_MS)); // late (past departure)
++
++        Trip tripPaidOffSoon = new Trip();
++        tripPaidOffSoon.setId("t4");
++        tripPaidOffSoon.setTotalPrice(new BigDecimal("1500.000"));
++        tripPaidOffSoon.setPaidAmount(new BigDecimal("1500.000")); // remaining = 0
++        tripPaidOffSoon.setDepartureDate(new Date(now.getTime() + 3 * ONE_DAY_MS)); // departing in 3 days but paid
++
++        List<Trip> trips = Arrays.asList(tripLate1, tripNotLateFarFuture, tripLatePast, tripPaidOffSoon);
++
++        // Expected late sum = 1500.000 + 800.000 = 2300.000 TND
++        BigDecimal totalLate = TripCalculator.calculateTotalLateAmount(trips, now);
++
++        assertEquals(0, new BigDecimal("2300.000").compareTo(totalLate));
++        assertEquals(3, totalLate.scale());
++    }
++
++    @Test
++    public void testTotalLateAmountWithEmptyOrNullList() {
++        BigDecimal zero = new BigDecimal("0.000");
++
++        assertEquals(0, zero.compareTo(TripCalculator.calculateTotalLateAmount(null, now)));
++        assertEquals(0, zero.compareTo(TripCalculator.calculateTotalLateAmount(Collections.emptyList(), now)));
++        assertEquals(0, zero.compareTo(TripCalculator.calculateTotalLateAmount(new ArrayList<>(), null)));
++    }
++}
+diff --git a/app/src/test/java/com/traveldesk/app/domain/model/DomainModelsTest.java b/app/src/test/java/com/traveldesk/app/domain/model/DomainModelsTest.java
+new file mode 100644
+index 0000000..7879245
+--- /dev/null
++++ b/app/src/test/java/com/traveldesk/app/domain/model/DomainModelsTest.java
+@@ -0,0 +1,280 @@
++package com.traveldesk.app.domain.model;
++
++import org.junit.Test;
++
++import java.math.BigDecimal;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.Date;
++import java.util.List;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotEquals;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertTrue;
++
++/**
++ * Unit tests for domain models: TripStatus, PaymentMethod, Client, Trip, Payment, AISuggestion.
++ * Zero Android/Firebase dependencies.
++ */
++public class DomainModelsTest {
++
++    // =========================================================================
++    // TripStatus Enum Tests
++    // =========================================================================
++
++    @Test
++    public void testTripStatusEnum() {
++        assertEquals("pending", TripStatus.PENDING.getValue());
++        assertEquals("confirmed", TripStatus.CONFIRMED.getValue());
++        assertEquals("completed", TripStatus.COMPLETED.getValue());
++
++        assertEquals(TripStatus.PENDING, TripStatus.fromString("pending"));
++        assertEquals(TripStatus.PENDING, TripStatus.fromString("PENDING"));
++        assertEquals(TripStatus.CONFIRMED, TripStatus.fromString("confirmed"));
++        assertEquals(TripStatus.CONFIRMED, TripStatus.fromString("CONFIRMED"));
++        assertEquals(TripStatus.COMPLETED, TripStatus.fromString("completed"));
++        assertEquals(TripStatus.COMPLETED, TripStatus.fromString("COMPLETED"));
++
++        assertNull(TripStatus.fromString(null));
++        assertNull(TripStatus.fromString("   "));
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testTripStatusUnknownThrows() {
++        TripStatus.fromString("invalid_status");
++    }
++
++    // =========================================================================
++    // PaymentMethod Enum Tests
++    // =========================================================================
++
++    @Test
++    public void testPaymentMethodEnum() {
++        assertEquals("cash", PaymentMethod.CASH.getValue());
++        assertEquals("card", PaymentMethod.CARD.getValue());
++        assertEquals("transfer", PaymentMethod.TRANSFER.getValue());
++
++        assertEquals(PaymentMethod.CASH, PaymentMethod.fromString("cash"));
++        assertEquals(PaymentMethod.CASH, PaymentMethod.fromString("CASH"));
++        assertEquals(PaymentMethod.CARD, PaymentMethod.fromString("card"));
++        assertEquals(PaymentMethod.CARD, PaymentMethod.fromString("CARD"));
++        assertEquals(PaymentMethod.TRANSFER, PaymentMethod.fromString("transfer"));
++        assertEquals(PaymentMethod.TRANSFER, PaymentMethod.fromString("TRANSFER"));
++
++        assertNull(PaymentMethod.fromString(null));
++        assertNull(PaymentMethod.fromString("   "));
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testPaymentMethodUnknownThrows() {
++        PaymentMethod.fromString("bitcoin");
++    }
++
++    // =========================================================================
++    // Client Model Tests
++    // =========================================================================
++
++    @Test
++    public void testClientModel() {
++        Date created = new Date(1000000L);
++        Date updated = new Date(2000000L);
++        List<String> tastes = Arrays.asList("Beach", "Culture");
++
++        Client client = new Client("c1", "agent1", "Sami Ben Ali", "+21698123456",
++                "sami@example.com", "Tunis", "T12345678", tastes, created, updated);
++
++        assertEquals("c1", client.getId());
++        assertEquals("agent1", client.getAgentId());
++        assertEquals("Sami Ben Ali", client.getFullName());
++        assertEquals("+21698123456", client.getPhone());
++        assertEquals("sami@example.com", client.getEmail());
++        assertEquals("Tunis", client.getCity());
++        assertEquals("T12345678", client.getPassportNumber());
++        assertEquals(2, client.getTastes().size());
++        assertEquals(created, client.getCreatedAt());
++        assertEquals(updated, client.getUpdatedAt());
++
++        // Test equality based on id & agentId
++        Client clientSame = new Client();
++        clientSame.setId("c1");
++        clientSame.setAgentId("agent1");
++        assertEquals(client, clientSame);
++        assertEquals(client.hashCode(), clientSame.hashCode());
++
++        Client clientDifferent = new Client();
++        clientDifferent.setId("c2");
++        clientDifferent.setAgentId("agent1");
++        assertNotEquals(client, clientDifferent);
++
++        // Test no-arg constructor and setters
++        Client emptyClient = new Client();
++        assertNotNull(emptyClient.getTastes());
++        emptyClient.setId("c3");
++        emptyClient.setAgentId("agent2");
++        emptyClient.setFullName("Leila Trabelsi");
++        emptyClient.setPhone("+21698765432");
++        emptyClient.setEmail("leila@example.com");
++        emptyClient.setCity("Sousse");
++        emptyClient.setPassportNumber("P87654321");
++        emptyClient.setTastes(Collections.singletonList("Adventure"));
++        emptyClient.setCreatedAt(created);
++        emptyClient.setUpdatedAt(updated);
++
++        assertEquals("c3", emptyClient.getId());
++        assertEquals("Leila Trabelsi", emptyClient.getFullName());
++        assertEquals(1, emptyClient.getTastes().size());
++        assertTrue(emptyClient.toString().contains("c3"));
++    }
++
++    // =========================================================================
++    // Trip Model Tests
++    // =========================================================================
++
++    @Test
++    public void testTripModel() {
++        Date departure = new Date(3000000L);
++        Date returnDate = new Date(4000000L);
++        Date created = new Date(1000000L);
++        BigDecimal totalPrice = new BigDecimal("3500.000");
++        BigDecimal paidAmount = new BigDecimal("1200.000");
++
++        Trip trip = new Trip("t1", "agent1", "c1", "Turkey", "Istanbul",
++                departure, returnDate, totalPrice, paidAmount,
++                TripStatus.CONFIRMED, "sugg1", created);
++
++        assertEquals("t1", trip.getId());
++        assertEquals("agent1", trip.getAgentId());
++        assertEquals("c1", trip.getClientId());
++        assertEquals("Turkey", trip.getCountry());
++        assertEquals("Istanbul", trip.getCity());
++        assertEquals(departure, trip.getDepartureDate());
++        assertEquals(returnDate, trip.getReturnDate());
++        assertEquals(totalPrice, trip.getTotalPrice());
++        assertEquals(paidAmount, trip.getPaidAmount());
++        assertEquals(TripStatus.CONFIRMED, trip.getStatus());
++        assertEquals("sugg1", trip.getSourceSuggestionId());
++        assertEquals(created, trip.getCreatedAt());
++
++        // Default constructor
++        Trip defaultTrip = new Trip();
++        assertEquals(TripStatus.PENDING, defaultTrip.getStatus());
++        assertEquals(0, BigDecimal.ZERO.compareTo(defaultTrip.getPaidAmount()));
++
++        defaultTrip.setId("t1");
++        defaultTrip.setAgentId("agent1");
++        assertEquals(trip, defaultTrip);
++        assertEquals(trip.hashCode(), defaultTrip.hashCode());
++
++        defaultTrip.setCountry("Italy");
++        defaultTrip.setCity("Rome");
++        defaultTrip.setDepartureDate(departure);
++        defaultTrip.setReturnDate(returnDate);
++        defaultTrip.setTotalPrice(totalPrice);
++        defaultTrip.setPaidAmount(paidAmount);
++        defaultTrip.setStatus(TripStatus.PENDING);
++        defaultTrip.setClientId("c1");
++        defaultTrip.setSourceSuggestionId("sugg2");
++        defaultTrip.setCreatedAt(created);
++
++        assertEquals("Italy", defaultTrip.getCountry());
++        assertEquals("Rome", defaultTrip.getCity());
++        assertTrue(defaultTrip.toString().contains("Rome"));
++    }
++
++    // =========================================================================
++    // Payment Model Tests
++    // =========================================================================
++
++    @Test
++    public void testPaymentModel() {
++        Date payDate = new Date(2000000L);
++        Date created = new Date(1000000L);
++        BigDecimal amount = new BigDecimal("500.000");
++
++        Payment payment = new Payment("p1", "agent1", "c1", "t1", amount, payDate, PaymentMethod.CARD, created);
++
++        assertEquals("p1", payment.getId());
++        assertEquals("agent1", payment.getAgentId());
++        assertEquals("c1", payment.getClientId());
++        assertEquals("t1", payment.getTripId());
++        assertEquals(amount, payment.getAmount());
++        assertEquals(payDate, payment.getDate());
++        assertEquals(PaymentMethod.CARD, payment.getMethod());
++        assertEquals(created, payment.getCreatedAt());
++
++        // Default constructor
++        Payment defaultPayment = new Payment();
++        assertEquals(PaymentMethod.CASH, defaultPayment.getMethod());
++        assertEquals(0, BigDecimal.ZERO.compareTo(defaultPayment.getAmount()));
++
++        defaultPayment.setId("p1");
++        defaultPayment.setAgentId("agent1");
++        assertEquals(payment, defaultPayment);
++
++        defaultPayment.setClientId("c1");
++        defaultPayment.setTripId("t1");
++        defaultPayment.setAmount(amount);
++        defaultPayment.setDate(payDate);
++        defaultPayment.setMethod(PaymentMethod.TRANSFER);
++        defaultPayment.setCreatedAt(created);
++
++        assertEquals(PaymentMethod.TRANSFER, defaultPayment.getMethod());
++        assertTrue(defaultPayment.toString().contains("p1"));
++    }
++
++    // =========================================================================
++    // AISuggestion Model Tests
++    // =========================================================================
++
++    @Test
++    public void testAISuggestionModel() {
++        Date created = new Date(1000000L);
++        BigDecimal budget = new BigDecimal("2500.000");
++        BigDecimal estimatedPrice = new BigDecimal("2300.000");
++
++        AISuggestion suggestion = new AISuggestion("s1", "agent1", "c1", budget, "Spring",
++                7, 2, "Spain", "Barcelona", "Great cultural sights", estimatedPrice, "t1", created);
++
++        assertEquals("s1", suggestion.getId());
++        assertEquals("agent1", suggestion.getAgentId());
++        assertEquals("c1", suggestion.getClientId());
++        assertEquals(budget, suggestion.getBudget());
++        assertEquals("Spring", suggestion.getSeason());
++        assertEquals(7, suggestion.getDurationDays());
++        assertEquals(2, suggestion.getTravelers());
++        assertEquals("Spain", suggestion.getCountry());
++        assertEquals("Barcelona", suggestion.getCity());
++        assertEquals("Great cultural sights", suggestion.getReason());
++        assertEquals(estimatedPrice, suggestion.getEstimatedPrice());
++        assertEquals("t1", suggestion.getConvertedTripId());
++        assertEquals(created, suggestion.getCreatedAt());
++        assertTrue(suggestion.isConverted());
++
++        // Unconverted
++        AISuggestion unconverted = new AISuggestion();
++        assertFalse(unconverted.isConverted());
++        unconverted.setConvertedTripId("  ");
++        assertFalse(unconverted.isConverted());
++
++        unconverted.setId("s1");
++        unconverted.setAgentId("agent1");
++        assertEquals(suggestion, unconverted);
++
++        unconverted.setClientId("c1");
++        unconverted.setBudget(budget);
++        unconverted.setSeason("Summer");
++        unconverted.setDurationDays(10);
++        unconverted.setTravelers(1);
++        unconverted.setCountry("Morocco");
++        unconverted.setCity("Marrakech");
++        unconverted.setReason("Exotic market atmosphere");
++        unconverted.setEstimatedPrice(estimatedPrice);
++        unconverted.setCreatedAt(created);
++
++        assertEquals("Marrakech", unconverted.getCity());
++        assertTrue(unconverted.toString().contains("Marrakech"));
++    }
++}

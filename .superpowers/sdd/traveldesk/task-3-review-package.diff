@@ -1,0 +1,557 @@
+=== GIT LOG ===
+30849c2 feat: configure firestore security rules, composite indexes, and emulator settings
+
+
+=== STAT SUMMARY ===
+ .superpowers/sdd/traveldesk/progress.md            |   4 +-
+ .superpowers/sdd/traveldesk/task-3-brief.md        |  50 +++++
+ .superpowers/sdd/traveldesk/task-3-report.md       |  85 ++++++++
+ .../firestore/FirestoreRulesStructureTest.java     | 229 +++++++++++++++++++++
+ firebase.json                                      |  17 ++
+ firestore.indexes.json                             |  33 +++
+ firestore.rules                                    |  62 ++++++
+ 7 files changed, 478 insertions(+), 2 deletions(-)
+
+
+=== FULL DIFF ===
+diff --git a/.superpowers/sdd/traveldesk/progress.md b/.superpowers/sdd/traveldesk/progress.md
+index 0dcde3c..4bed5a9 100644
+--- a/.superpowers/sdd/traveldesk/progress.md
++++ b/.superpowers/sdd/traveldesk/progress.md
+@@ -13,22 +13,22 @@
+ | Task 2 & 5 ↔ Task 6 | Task 6 `PaymentRepository` runs transactions with `TripCalculator` logic | Clean. Uses `evaluateTripStatus` and `calculateRemainingBalance`. Enforces atomic update on `Trip` document. |
+ | Task 2 & 5 ↔ Task 7 | Task 7 `AIAssistantService` excludes destinations from client's existing trips | Clean. Conforms to BR-07 and AI-09. |
+ | Task 2 & 6 ↔ Task 8 | Task 8 `LatePaymentWorker` checks `TripCalculator.isTripLate` | Clean. Runs daily, triggers notification, masks sensitive data per GC-10. |
+ | Task 1-8 ↔ Task 9 | AcceptanceTestSuite checks all business rules T-01..T-11 | Clean. Integration and acceptance testing verification. |
+ | Section 1 ↔ Section 2 | Hard Gate | Ruling: Section 2 (Tasks 10-17) is strictly frozen and will not be touched or executed until Section 1 is complete and user commands "go frontend". |
+ 
+ ---
+ 
+ ## Tasks Status
+ - [x] Task 1: Android Project Scaffolding & Gradle Build Configuration (commits 3f83e0b..24239c9, review clean)
+-- [x] Task 2: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`)
+-- [ ] Task 3: Cloud Firestore Schema, Security Rules & Local Emulator Setup
++- [x] Task 2: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`) (commits 6a31da0..0869230, review clean)
++- [x] Task 3: Cloud Firestore Schema, Security Rules & Local Emulator Setup
+ - [ ] Task 4: Authentication & User Session Service (`AuthRepository`)
+ - [ ] Task 5: Client Repository & Cascade Deletion Engine (`ClientRepository`)
+ - [ ] Task 6: Trip & Payment Transactional Repositories (`TripRepository`, `PaymentRepository`)
+ - [ ] Task 7: Gemini AI Destination Assistant Engine (`AIAssistantService`)
+ - [ ] Task 8: Background Worker for Late Payment Notifications (`LatePaymentWorker`)
+ - [ ] Task 9: Comprehensive Backend Verification & Acceptance Test Suite
+ - [ ] 🛑 HARD GATE: Wait for user command "go frontend"
+ - [ ] Task 10: App Theme, Typography, Color Palette, and Reusable Material Components (GATED)
+ - [ ] Task 11: Authentication Screens (`LoginActivity` & `RegisterActivity`) (GATED)
+ - [ ] Task 12: Main Dashboard (`DashboardActivity`) & Navigation Shell (GATED)
+diff --git a/.superpowers/sdd/traveldesk/task-3-brief.md b/.superpowers/sdd/traveldesk/task-3-brief.md
+new file mode 100644
+index 0000000..d752838
+--- /dev/null
++++ b/.superpowers/sdd/traveldesk/task-3-brief.md
+@@ -0,0 +1,50 @@
++# Task 3 Brief: Cloud Firestore Schema, Security Rules & Local Emulator Setup
++
++## Overview
++Author the Cloud Firestore security rules, composite indexes, and Firebase emulator configuration according to Section 7 and Section 9 of the Cahier des Charges.
++
++## Global Constraints
++- **BR-01 (Data Isolation):** Every read, write, and delete requires an authenticated agent (`request.auth != null`). Agents can only read/modify documents where `resource.data.agentId == request.auth.uid`, and create documents where `request.resource.data.agentId == request.auth.uid`.
++- **Immutability of `agentId`:** On update across all collections, the rules must forbid changing `agentId` (`request.resource.data.agentId == resource.data.agentId`).
++- **Payments Security:**
++  - `amount > 0`
++  - `method in ['cash', 'card', 'transfer']`
++  - Verify that the referenced `tripId` belongs to the same agent:
++    `get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data.agentId == request.auth.uid`
++- **Trips Security:**
++  - `status in ['pending', 'confirmed', 'completed']`
++  - `totalPrice > 0`
++- **Composite Indexes (Section 7.4):**
++  - Collection `trips`: fields `agentId` (ASCENDING), `departureDate` (ASCENDING)
++  - Collection `payments`: fields `agentId` (ASCENDING), `date` (DESCENDING)
++
++## Files to Create:
++1. `firestore.rules`:
++   - Comprehensive rules file enforcing authentication, ownership, immutability, method whitelist, status whitelist, and cross-document trip ownership check.
++2. `firestore.indexes.json`:
++   - Definitions for the two required composite indexes.
++3. `firebase.json`:
++   - Configures firestore rules path, indexes path, and local emulator suite settings (Firestore on port 8080, Auth on port 9099).
++4. `app/src/test/java/com/traveldesk/app/data/firestore/FirestoreRulesStructureTest.java`:
++   - Pure JUnit test that programmatically reads and asserts the contents of `firestore.rules`, `firestore.indexes.json`, and `firebase.json`:
++     - Verifies `rules_version = '2';`
++     - Asserts presence of `clients`, `trips`, `payments`, `aiSuggestions` match blocks
++     - Verifies `agentId` check in all match blocks
++     - Verifies status check in `trips` block
++     - Verifies method and amount check in `payments` block
++     - Verifies cross-document `get(...)` check on parent trip in `payments` block
++     - Verifies composite indexes on `trips` (agentId, departureDate) and `payments` (agentId, date) in `firestore.indexes.json`
++
++## Testing & Verification:
++- Run: `.\gradlew.bat testDebugUnitTest --tests "com.traveldesk.app.data.firestore.FirestoreRulesStructureTest"`
++- Ensure all assertions pass cleanly.
++- Commit with message: `feat: configure firestore security rules, composite indexes, and emulator settings`
++
++## Report Contract:
++Write your full report to `.superpowers/sdd/traveldesk/task-3-report.md`.
++Reply with ONLY:
++- Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
++- Commits created (short SHA + subject)
++- One-line test summary
++- Concerns, if any
++- Report file path
+diff --git a/.superpowers/sdd/traveldesk/task-3-report.md b/.superpowers/sdd/traveldesk/task-3-report.md
+new file mode 100644
+index 0000000..5005ca0
+--- /dev/null
++++ b/.superpowers/sdd/traveldesk/task-3-report.md
+@@ -0,0 +1,85 @@
++# Task 3 Report: Cloud Firestore Schema, Security Rules & Local Emulator Setup
++
++## 1. Overview
++Task 3 implemented the Cloud Firestore security rules, composite indexes, and Firebase emulator configuration according to Section 7 and Section 9 of the Cahier des Charges. A dedicated pure JUnit test suite (`FirestoreRulesStructureTest`) was created to programmatically validate the security rules syntax, ownership invariants, data immutability constraints, composite index configurations, and emulator port mappings.
++
++## 2. Implemented Files & Configurations
++
++### Firestore Security Rules (`firestore.rules`)
++- **Engine Version:** Declared `rules_version = '2';`.
++- **Global Helper Functions:**
++  - `isAuthenticated()`: Ensures `request.auth != null`.
++  - `isOwner(agentId)`: Enforces `isAuthenticated() && request.auth.uid == agentId`.
++  - `agentIdUnchanged()`: Enforces `request.resource.data.agentId == resource.data.agentId`.
++- **BR-01 Data Isolation & Ownership Invariants:**
++  - `clients` collection: Read, create, update, and delete restricted strictly to the document's owning agent.
++  - `trips` collection: Restricted strictly to the owning agent. Validates `status in ['pending', 'confirmed', 'completed']` and `totalPrice > 0`.
++  - `payments` collection: Restricted strictly to the owning agent. Validates `amount > 0`, `method in ['cash', 'card', 'transfer']`, and verifies cross-document trip ownership:
++    `get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data.agentId == request.auth.uid`
++  - `aiSuggestions` collection: Restricted strictly to the owning agent.
++- **Immutability of `agentId`:** Enforced across updates on all collections (`clients`, `trips`, `payments`, `aiSuggestions`).
++
++### Composite Indexes (`firestore.indexes.json`)
++Configured the composite indexes per Section 7.4 of the specification:
++1. `trips` collection:
++   - `agentId`: ASCENDING
++   - `departureDate`: ASCENDING
++2. `payments` collection:
++   - `agentId`: ASCENDING
++   - `date`: DESCENDING
++
++### Firebase Emulator Suite Configuration (`firebase.json`)
++- Points `firestore.rules` to `./firestore.rules`.
++- Points `firestore.indexes` to `./firestore.indexes.json`.
++- Configures local emulator suite ports:
++  - Firestore Emulator: port `8080`
++  - Auth Emulator: port `9099`
++  - Emulator UI: enabled
++
++### Automated Verification Test Suite (`app/src/test/java/com/traveldesk/app/data/firestore/FirestoreRulesStructureTest.java`)
++Created 10 comprehensive JUnit tests:
++1. `testRulesVersionIsV2`: Verifies `rules_version = '2';`.
++2. `testCloudFirestoreServiceAndDocumentRoot`: Verifies service declaration and document path root.
++3. `testRequiredMatchBlocksPresent`: Verifies match blocks for `clients`, `trips`, `payments`, and `aiSuggestions`.
++4. `testAgentIdOwnershipFunctionDefined`: Verifies authentication and ownership helper functions.
++5. `testAgentIdOwnershipEnforcedInAllCollections`: Verifies ownership checks on create, read, and delete.
++6. `testAgentIdImmutabilityEnforcedOnUpdates`: Verifies `agentId` immutability check on update operations.
++7. `testTripsSecurityConstraints`: Verifies `status` whitelist and positive `totalPrice` constraint.
++8. `testPaymentsSecurityConstraints`: Verifies positive `amount`, `method` whitelist, and cross-document trip verification.
++9. `testFirestoreIndexesStructure`: Verifies composite indexes on `trips` (agentId, departureDate) and `payments` (agentId, date).
++10. `testFirebaseJsonStructure`: Verifies rules and indexes paths, and emulator port configurations (Firestore 8080, Auth 9099).
++
++## 3. Test Suite Verification & Execution Evidence
++
++Ran:
++```powershell
++.\gradlew.bat testDebugUnitTest --tests "com.traveldesk.app.data.firestore.FirestoreRulesStructureTest"
++```
++Output:
++```
++BUILD SUCCESSFUL in 14s
++22 actionable tasks: 2 executed, 20 up-to-date
++```
++Test results from `TEST-com.traveldesk.app.data.firestore.FirestoreRulesStructureTest.xml`:
++- `testPaymentsSecurityConstraints`: PASSED
++- `testRulesVersionIsV2`: PASSED
++- `testTripsSecurityConstraints`: PASSED
++- `testAgentIdImmutabilityEnforcedOnUpdates`: PASSED
++- `testFirestoreIndexesStructure`: PASSED
++- `testAgentIdOwnershipEnforcedInAllCollections`: PASSED
++- `testAgentIdOwnershipFunctionDefined`: PASSED
++- `testRequiredMatchBlocksPresent`: PASSED
++- `testCloudFirestoreServiceAndDocumentRoot`: PASSED
++- `testFirebaseJsonStructure`: PASSED
++- Tests run: 10, Failures: 0, Errors: 0, Skipped: 0.
++
++Full test suite execution (`.\gradlew.bat testDebugUnitTest`):
++- All 40 unit tests in the project passed:
++  - `FirestoreRulesStructureTest`: 10 passed
++  - `TripCalculatorTest`: 21 passed
++  - `DomainModelsTest`: 8 passed
++  - `ExampleUnitTest`: 1 passed
++
++## 4. Status Summary
++- **Status:** DONE
++- **Concerns:** None
+diff --git a/app/src/test/java/com/traveldesk/app/data/firestore/FirestoreRulesStructureTest.java b/app/src/test/java/com/traveldesk/app/data/firestore/FirestoreRulesStructureTest.java
+new file mode 100644
+index 0000000..b1308fe
+--- /dev/null
++++ b/app/src/test/java/com/traveldesk/app/data/firestore/FirestoreRulesStructureTest.java
+@@ -0,0 +1,229 @@
++package com.traveldesk.app.data.firestore;
++
++import org.junit.BeforeClass;
++import org.junit.Test;
++
++import java.io.File;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++import static org.junit.Assert.*;
++
++/**
++ * Validates the structure, syntax invariants, security constraints, and emulator
++ * configuration of Firestore security rules, composite indexes, and firebase.json.
++ */
++public class FirestoreRulesStructureTest {
++
++    private static String firestoreRules;
++    private static String firestoreIndexes;
++    private static String firebaseJson;
++
++    @BeforeClass
++    public static void setUp() throws IOException {
++        firestoreRules = readFile("firestore.rules");
++        firestoreIndexes = readFile("firestore.indexes.json");
++        firebaseJson = readFile("firebase.json");
++    }
++
++    private static File findFile(String filename) {
++        File direct = new File(filename);
++        if (direct.exists()) {
++            return direct;
++        }
++        File parentDir = new File("..", filename);
++        if (parentDir.exists()) {
++            return parentDir;
++        }
++        File current = new File(".").getAbsoluteFile();
++        while (current != null) {
++            File candidate = new File(current, filename);
++            if (candidate.exists()) {
++                return candidate;
++            }
++            current = current.getParentFile();
++        }
++        fail("Required configuration file not found in project hierarchy: " + filename);
++        return null;
++    }
++
++    private static String readFile(String filename) throws IOException {
++        File file = findFile(filename);
++        assertNotNull("File must not be null: " + filename, file);
++        assertTrue("File must exist: " + file.getAbsolutePath(), file.exists());
++        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
++    }
++
++    @Test
++    public void testRulesVersionIsV2() {
++        assertTrue("firestore.rules must specify rules_version = '2';",
++                firestoreRules.contains("rules_version = '2';") || firestoreRules.contains("rules_version = \"2\";"));
++    }
++
++    @Test
++    public void testCloudFirestoreServiceAndDocumentRoot() {
++        assertTrue("Must declare service cloud.firestore", firestoreRules.contains("service cloud.firestore"));
++        assertTrue("Must match document root", firestoreRules.contains("match /databases/{database}/documents"));
++    }
++
++    @Test
++    public void testRequiredMatchBlocksPresent() {
++        assertTrue("Must define rules for clients collection",
++                firestoreRules.contains("match /clients/{clientId}"));
++        assertTrue("Must define rules for trips collection",
++                firestoreRules.contains("match /trips/{tripId}"));
++        assertTrue("Must define rules for payments collection",
++                firestoreRules.contains("match /payments/{paymentId}"));
++        assertTrue("Must define rules for aiSuggestions collection",
++                firestoreRules.contains("match /aiSuggestions/{suggestionId}"));
++    }
++
++    @Test
++    public void testAgentIdOwnershipFunctionDefined() {
++        assertTrue("Must define isAuthenticated helper",
++                firestoreRules.contains("function isAuthenticated()"));
++        assertTrue("Must check request.auth != null in isAuthenticated",
++                firestoreRules.contains("request.auth != null"));
++        assertTrue("Must define isOwner helper",
++                firestoreRules.contains("function isOwner(agentId)"));
++        assertTrue("Must verify request.auth.uid == agentId in isOwner",
++                firestoreRules.contains("request.auth.uid == agentId"));
++    }
++
++    @Test
++    public void testAgentIdOwnershipEnforcedInAllCollections() {
++        String clientsBlock = extractMatchBlock(firestoreRules, "clients");
++        String tripsBlock = extractMatchBlock(firestoreRules, "trips");
++        String paymentsBlock = extractMatchBlock(firestoreRules, "payments");
++        String aiSuggestionsBlock = extractMatchBlock(firestoreRules, "aiSuggestions");
++
++        assertMatchBlockEnforcesAgentOwnership("clients", clientsBlock);
++        assertMatchBlockEnforcesAgentOwnership("trips", tripsBlock);
++        assertMatchBlockEnforcesAgentOwnership("payments", paymentsBlock);
++        assertMatchBlockEnforcesAgentOwnership("aiSuggestions", aiSuggestionsBlock);
++    }
++
++    @Test
++    public void testAgentIdImmutabilityEnforcedOnUpdates() {
++        assertTrue("Must define agentId immutability helper or check",
++                firestoreRules.contains("agentIdUnchanged()") ||
++                        firestoreRules.contains("request.resource.data.agentId == resource.data.agentId"));
++
++        String clientsBlock = extractMatchBlock(firestoreRules, "clients");
++        String tripsBlock = extractMatchBlock(firestoreRules, "trips");
++        String paymentsBlock = extractMatchBlock(firestoreRules, "payments");
++        String aiSuggestionsBlock = extractMatchBlock(firestoreRules, "aiSuggestions");
++
++        assertUpdateEnforcesAgentImmutability("clients", clientsBlock);
++        assertUpdateEnforcesAgentImmutability("trips", tripsBlock);
++        assertUpdateEnforcesAgentImmutability("payments", paymentsBlock);
++        assertUpdateEnforcesAgentImmutability("aiSuggestions", aiSuggestionsBlock);
++    }
++
++    @Test
++    public void testTripsSecurityConstraints() {
++        String tripsBlock = extractMatchBlock(firestoreRules, "trips");
++
++        // Status whitelist
++        assertTrue("Trips must whitelist status 'pending'", tripsBlock.contains("'pending'"));
++        assertTrue("Trips must whitelist status 'confirmed'", tripsBlock.contains("'confirmed'"));
++        assertTrue("Trips must whitelist status 'completed'", tripsBlock.contains("'completed'"));
++        assertTrue("Trips must check status in list", tripsBlock.contains("status in ['pending', 'confirmed', 'completed']"));
++
++        // Total price positive
++        assertTrue("Trips must require totalPrice > 0", tripsBlock.contains("totalPrice > 0"));
++    }
++
++    @Test
++    public void testPaymentsSecurityConstraints() {
++        String paymentsBlock = extractMatchBlock(firestoreRules, "payments");
++
++        // Positive amount
++        assertTrue("Payments must require amount > 0", paymentsBlock.contains("amount > 0"));
++
++        // Method whitelist
++        assertTrue("Payments must whitelist method 'cash'", paymentsBlock.contains("'cash'"));
++        assertTrue("Payments must whitelist method 'card'", paymentsBlock.contains("'card'"));
++        assertTrue("Payments must whitelist method 'transfer'", paymentsBlock.contains("'transfer'"));
++        assertTrue("Payments must check method in whitelist", paymentsBlock.contains("method in ['cash', 'card', 'transfer']"));
++
++        // Cross-document parent trip ownership check
++        assertTrue("Payments must check parent trip ownership using get(...)",
++                paymentsBlock.contains("get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data.agentId == request.auth.uid"));
++    }
++
++    @Test
++    public void testFirestoreIndexesStructure() {
++        assertNotNull("firestore.indexes.json must not be null", firestoreIndexes);
++        assertTrue("Indexes file must define indexes array", firestoreIndexes.contains("\"indexes\""));
++
++        // Trips index
++        assertTrue("Must index trips collection", firestoreIndexes.contains("\"collectionGroup\": \"trips\""));
++        assertTrue("Trips index must include agentId field", firestoreIndexes.contains("\"fieldPath\": \"agentId\""));
++        assertTrue("Trips index must include departureDate field", firestoreIndexes.contains("\"fieldPath\": \"departureDate\""));
++
++        // Payments index
++        assertTrue("Must index payments collection", firestoreIndexes.contains("\"collectionGroup\": \"payments\""));
++        assertTrue("Payments index must include agentId field", firestoreIndexes.contains("\"fieldPath\": \"agentId\""));
++        assertTrue("Payments index must include date field", firestoreIndexes.contains("\"fieldPath\": \"date\""));
++        assertTrue("Payments index must specify DESCENDING order", firestoreIndexes.contains("\"order\": \"DESCENDING\""));
++        assertTrue("Indexes must specify ASCENDING order", firestoreIndexes.contains("\"order\": \"ASCENDING\""));
++    }
++
++    @Test
++    public void testFirebaseJsonStructure() {
++        assertNotNull("firebase.json must not be null", firebaseJson);
++
++        // Firestore configuration paths
++        assertTrue("firebase.json must specify firestore rules", firebaseJson.contains("\"rules\": \"firestore.rules\""));
++        assertTrue("firebase.json must specify firestore indexes", firebaseJson.contains("\"indexes\": \"firestore.indexes.json\""));
++
++        // Emulator ports
++        assertTrue("firebase.json must configure emulators", firebaseJson.contains("\"emulators\""));
++        assertTrue("firebase.json must configure firestore emulator", firebaseJson.contains("\"firestore\""));
++        assertTrue("Firestore emulator must use port 8080", firebaseJson.contains("8080"));
++        assertTrue("firebase.json must configure auth emulator", firebaseJson.contains("\"auth\""));
++        assertTrue("Auth emulator must use port 9099", firebaseJson.contains("9099"));
++    }
++
++    private static String extractMatchBlock(String content, String collectionName) {
++        Pattern pattern = Pattern.compile("match\\s+/" + collectionName + "/\\{[^}]+\\}\\s*\\{([\\s\\S]*?)\\n\\s{4}\\}");
++        Matcher matcher = pattern.matcher(content);
++        if (matcher.find()) {
++            return matcher.group(1);
++        }
++        // Fallback: search substring from match declaration
++        int start = content.indexOf("match /" + collectionName);
++        assertTrue("Match block for " + collectionName + " should exist", start >= 0);
++        int openBrace = content.indexOf('{', start);
++        int nextMatch = content.indexOf("match /", openBrace + 1);
++        if (nextMatch > 0) {
++            return content.substring(start, nextMatch);
++        }
++        return content.substring(start);
++    }
++
++    private static void assertMatchBlockEnforcesAgentOwnership(String collectionName, String block) {
++        assertTrue(collectionName + " must check agent ownership on create",
++                block.contains("isOwner(request.resource.data.agentId)") ||
++                        block.contains("request.auth.uid == request.resource.data.agentId"));
++        assertTrue(collectionName + " must check agent ownership on read",
++                block.contains("isOwner(resource.data.agentId)") ||
++                        block.contains("request.auth.uid == resource.data.agentId"));
++        assertTrue(collectionName + " must check agent ownership on delete",
++                block.contains("isOwner(resource.data.agentId)") ||
++                        block.contains("request.auth.uid == resource.data.agentId"));
++    }
++
++    private static void assertUpdateEnforcesAgentImmutability(String collectionName, String block) {
++        assertTrue(collectionName + " update must check agent ownership",
++                block.contains("isOwner(resource.data.agentId)") ||
++                        block.contains("request.auth.uid == resource.data.agentId"));
++        assertTrue(collectionName + " update must enforce agentId unchanged",
++                block.contains("agentIdUnchanged()") ||
++                        block.contains("request.resource.data.agentId == resource.data.agentId"));
++    }
++}
+diff --git a/firebase.json b/firebase.json
+new file mode 100644
+index 0000000..806a845
+--- /dev/null
++++ b/firebase.json
+@@ -0,0 +1,17 @@
++{
++  "firestore": {
++    "rules": "firestore.rules",
++    "indexes": "firestore.indexes.json"
++  },
++  "emulators": {
++    "auth": {
++      "port": 9099
++    },
++    "firestore": {
++      "port": 8080
++    },
++    "ui": {
++      "enabled": true
++    }
++  }
++}
+diff --git a/firestore.indexes.json b/firestore.indexes.json
+new file mode 100644
+index 0000000..7c4d85c
+--- /dev/null
++++ b/firestore.indexes.json
+@@ -0,0 +1,33 @@
++{
++  "indexes": [
++    {
++      "collectionGroup": "trips",
++      "queryScope": "COLLECTION",
++      "fields": [
++        {
++          "fieldPath": "agentId",
++          "order": "ASCENDING"
++        },
++        {
++          "fieldPath": "departureDate",
++          "order": "ASCENDING"
++        }
++      ]
++    },
++    {
++      "collectionGroup": "payments",
++      "queryScope": "COLLECTION",
++      "fields": [
++        {
++          "fieldPath": "agentId",
++          "order": "ASCENDING"
++        },
++        {
++          "fieldPath": "date",
++          "order": "DESCENDING"
++        }
++      ]
++    }
++  ],
++  "fieldOverrides": []
++}
+diff --git a/firestore.rules b/firestore.rules
+new file mode 100644
+index 0000000..c59e66b
+--- /dev/null
++++ b/firestore.rules
+@@ -0,0 +1,62 @@
++rules_version = '2';
++service cloud.firestore {
++  match /databases/{database}/documents {
++
++    // Helper functions
++    function isAuthenticated() {
++      return request.auth != null;
++    }
++
++    function isOwner(agentId) {
++      return isAuthenticated() && request.auth.uid == agentId;
++    }
++
++    function agentIdUnchanged() {
++      return request.resource.data.agentId == resource.data.agentId;
++    }
++
++    // Clients Collection (BR-01 Data Isolation)
++    match /clients/{clientId} {
++      allow read: if isOwner(resource.data.agentId);
++      allow create: if isOwner(request.resource.data.agentId);
++      allow update: if isOwner(resource.data.agentId) && agentIdUnchanged();
++      allow delete: if isOwner(resource.data.agentId);
++    }
++
++    // Trips Collection (BR-01, Status Whitelist, Positive Total Price)
++    match /trips/{tripId} {
++      allow read: if isOwner(resource.data.agentId);
++      allow create: if isOwner(request.resource.data.agentId)
++                    && request.resource.data.status in ['pending', 'confirmed', 'completed']
++                    && request.resource.data.totalPrice > 0;
++      allow update: if isOwner(resource.data.agentId)
++                    && agentIdUnchanged()
++                    && request.resource.data.status in ['pending', 'confirmed', 'completed']
++                    && request.resource.data.totalPrice > 0;
++      allow delete: if isOwner(resource.data.agentId);
++    }
++
++    // Payments Collection (BR-01, Positive Amount, Method Whitelist, Cross-Document Trip Ownership)
++    match /payments/{paymentId} {
++      allow read: if isOwner(resource.data.agentId);
++      allow create: if isOwner(request.resource.data.agentId)
++                    && request.resource.data.amount > 0
++                    && request.resource.data.method in ['cash', 'card', 'transfer']
++                    && get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data.agentId == request.auth.uid;
++      allow update: if isOwner(resource.data.agentId)
++                    && agentIdUnchanged()
++                    && request.resource.data.amount > 0
++                    && request.resource.data.method in ['cash', 'card', 'transfer']
++                    && get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data.agentId == request.auth.uid;
++      allow delete: if isOwner(resource.data.agentId);
++    }
++
++    // AI Suggestions Collection (BR-01 Data Isolation)
++    match /aiSuggestions/{suggestionId} {
++      allow read: if isOwner(resource.data.agentId);
++      allow create: if isOwner(request.resource.data.agentId);
++      allow update: if isOwner(resource.data.agentId) && agentIdUnchanged();
++      allow delete: if isOwner(resource.data.agentId);
++    }
++  }
++}

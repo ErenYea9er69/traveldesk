@@ -1,0 +1,928 @@
+=== GIT LOG ===
+dd89d93 feat: implement WorkManager LatePaymentWorker and notification scheduler
+
+
+=== STAT SUMMARY ===
+ app/build.gradle                                   |   1 +
+ app/src/main/AndroidManifest.xml                   |   1 +
+ .../app/worker/LatePaymentScheduler.java           | 101 +++++
+ .../traveldesk/app/worker/LatePaymentWorker.java   | 156 +++++++
+ .../traveldesk/app/worker/NotificationHelper.java  | 108 +++++
+ .../app/worker/NotificationHelperWrapper.java      |  22 +
+ .../app/worker/LatePaymentWorkerTest.java          | 449 +++++++++++++++++++++
+ 7 files changed, 838 insertions(+)
+
+
+=== FULL DIFF ===
+diff --git a/app/build.gradle b/app/build.gradle
+index ff0cb2e..99b43d8 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -43,19 +43,20 @@ dependencies {
+     // Firebase BoM
+     implementation platform('com.google.firebase:firebase-bom:33.7.0')
+     implementation 'com.google.firebase:firebase-auth'
+     implementation 'com.google.firebase:firebase-firestore'
+ 
+     // Google AI / Gemini Client
+     implementation 'com.google.ai.client.generativeai:generativeai:0.9.0'
+ 
+     // WorkManager
+     implementation 'androidx.work:work-runtime:2.9.1'
++    implementation 'com.google.guava:guava:33.3.1-android'
+ 
+     // Charts
+     implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
+ 
+     // Unit Testing
+     testImplementation 'junit:junit:4.13.2'
+     testImplementation 'org.mockito:mockito-core:5.14.2'
+     testImplementation 'androidx.test:core:1.6.1'
+ }
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index af7da98..f820f78 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -1,15 +1,16 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
++    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+ 
+     <application
+         android:allowBackup="true"
+         android:label="TravelDesk"
+         android:supportsRtl="true"
+         android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+ 
+         <activity
+             android:name=".MainActivity"
+             android:exported="true">
+diff --git a/app/src/main/java/com/traveldesk/app/worker/LatePaymentScheduler.java b/app/src/main/java/com/traveldesk/app/worker/LatePaymentScheduler.java
+new file mode 100644
+index 0000000..678ce89
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/worker/LatePaymentScheduler.java
+@@ -0,0 +1,101 @@
++package com.traveldesk.app.worker;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.work.ExistingPeriodicWorkPolicy;
++import androidx.work.PeriodicWorkRequest;
++import androidx.work.WorkManager;
++
++import java.util.Calendar;
++import java.util.concurrent.TimeUnit;
++
++/**
++ * Helper for scheduling the daily late payment background check with AndroidX WorkManager.
++ * Configures a PeriodicWorkRequest to run every 24 hours with an initial delay targeted at 09:00 AM.
++ */
++public final class LatePaymentScheduler {
++
++    public static final String UNIQUE_WORK_NAME = "late_payment_check_periodic_work";
++    public static final int DEFAULT_TARGET_HOUR = 9;
++    public static final int DEFAULT_TARGET_MINUTE = 0;
++    public static final long REPEAT_INTERVAL_HOURS = 24L;
++
++    private LatePaymentScheduler() {
++        // Prevent instantiation
++    }
++
++    /**
++     * Calculates the initial delay in milliseconds from 'now' to the next occurrence
++     * of targetHour:targetMinute.
++     *
++     * - If now is 07:00 and target is 09:00 -> delay is 2 hours.
++     * - If now is 09:00:00.000 and target is 09:00 -> delay is 0 milliseconds (immediate today).
++     * - If now is 10:00 and target is 09:00 -> delay is 23 hours (tomorrow at 09:00).
++     *
++     * @param now reference Calendar representing current time (must not be null)
++     * @param targetHour target hour of day (0-23)
++     * @param targetMinute target minute (0-59)
++     * @return delay in milliseconds until target time
++     * @throws IllegalArgumentException if now is null or target time parameters are out of range
++     */
++    public static long calculateInitialDelayMillis(@NonNull Calendar now, int targetHour, int targetMinute) {
++        if (now == null) {
++            throw new IllegalArgumentException("Calendar 'now' cannot be null");
++        }
++        if (targetHour < 0 || targetHour > 23 || targetMinute < 0 || targetMinute > 59) {
++            throw new IllegalArgumentException("Target hour must be 0-23 and minute must be 0-59");
++        }
++
++        Calendar target = (Calendar) now.clone();
++        target.set(Calendar.HOUR_OF_DAY, targetHour);
++        target.set(Calendar.MINUTE, targetMinute);
++        target.set(Calendar.SECOND, 0);
++        target.set(Calendar.MILLISECOND, 0);
++
++        if (target.before(now)) {
++            target.add(Calendar.DAY_OF_YEAR, 1);
++        }
++
++        return target.getTimeInMillis() - now.getTimeInMillis();
++    }
++
++    /**
++     * Builds a PeriodicWorkRequest for LatePaymentWorker with a 24-hour repeat interval
++     * and the specified initial delay.
++     *
++     * @param initialDelayMillis initial delay before the first run
++     * @return constructed PeriodicWorkRequest
++     */
++    public static PeriodicWorkRequest buildPeriodicWorkRequest(long initialDelayMillis) {
++        return new PeriodicWorkRequest.Builder(
++                LatePaymentWorker.class,
++                REPEAT_INTERVAL_HOURS,
++                TimeUnit.HOURS
++        )
++                .setInitialDelay(initialDelayMillis, TimeUnit.MILLISECONDS)
++                .build();
++    }
++
++    /**
++     * Enqueues the periodic late payment check with WorkManager.
++     * Uses ExistingPeriodicWorkPolicy.KEEP so existing scheduled work is preserved.
++     *
++     * @param context Android context
++     */
++    public static void scheduleDailyLatePaymentCheck(@NonNull Context context) {
++        if (context == null) {
++            throw new IllegalArgumentException("Context cannot be null");
++        }
++
++        Calendar now = Calendar.getInstance();
++        long initialDelayMillis = calculateInitialDelayMillis(now, DEFAULT_TARGET_HOUR, DEFAULT_TARGET_MINUTE);
++        PeriodicWorkRequest workRequest = buildPeriodicWorkRequest(initialDelayMillis);
++
++        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
++                UNIQUE_WORK_NAME,
++                ExistingPeriodicWorkPolicy.KEEP,
++                workRequest
++        );
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/worker/LatePaymentWorker.java b/app/src/main/java/com/traveldesk/app/worker/LatePaymentWorker.java
+new file mode 100644
+index 0000000..9fb6d17
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/worker/LatePaymentWorker.java
+@@ -0,0 +1,156 @@
++package com.traveldesk.app.worker;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.work.Worker;
++import androidx.work.WorkerParameters;
++
++import com.google.android.gms.tasks.Task;
++import com.google.android.gms.tasks.Tasks;
++import com.traveldesk.app.data.repository.TripRepository;
++import com.traveldesk.app.data.repository.TripRepositoryImpl;
++import com.traveldesk.app.domain.engine.TripCalculator;
++import com.traveldesk.app.domain.model.Trip;
++
++import java.math.BigDecimal;
++import java.util.ArrayList;
++import java.util.Date;
++import java.util.List;
++import java.util.concurrent.ExecutionException;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.TimeoutException;
++
++/**
++ * AndroidX WorkManager background Worker for daily late payment monitoring (EXT-02).
++ * Runs daily at 09:00 AM, queries active trips belonging to the authenticated agent (BR-01),
++ * determines overdue trips using BR-05 (departureDate <= now + 15 days && remainingBalance > 0),
++ * aggregates the overdue amount in TND (BR-06), and posts a local notification without PII (GC-10).
++ */
++public class LatePaymentWorker extends Worker {
++
++    private static final long TASK_TIMEOUT_SECONDS = 30L;
++
++    private TripRepository tripRepository;
++    private NotificationHelperWrapper notificationHelper;
++    private Date currentDate;
++
++    /**
++     * Standard constructor required by WorkManager runtime.
++     *
++     * @param context Application context
++     * @param params Worker parameters
++     */
++    public LatePaymentWorker(@NonNull Context context, @NonNull WorkerParameters params) {
++        super(context, params);
++    }
++
++    /**
++     * Test / dependency injection constructor.
++     *
++     * @param context Application context
++     * @param params Worker parameters
++     * @param tripRepository Injected TripRepository implementation or mock
++     * @param notificationHelper Injected notification helper or mock
++     */
++    public LatePaymentWorker(@NonNull Context context,
++                              @NonNull WorkerParameters params,
++                              @Nullable TripRepository tripRepository,
++                              @Nullable NotificationHelperWrapper notificationHelper) {
++        super(context, params);
++        this.tripRepository = tripRepository;
++        this.notificationHelper = notificationHelper;
++    }
++
++    public void setTripRepository(@NonNull TripRepository tripRepository) {
++        this.tripRepository = tripRepository;
++    }
++
++    public void setNotificationHelper(@NonNull NotificationHelperWrapper notificationHelper) {
++        this.notificationHelper = notificationHelper;
++    }
++
++    public void setCurrentDate(@Nullable Date currentDate) {
++        this.currentDate = currentDate;
++    }
++
++    private TripRepository getTripRepository() {
++        if (tripRepository == null) {
++            tripRepository = new TripRepositoryImpl();
++        }
++        return tripRepository;
++    }
++
++    private NotificationHelperWrapper getNotificationHelper() {
++        if (notificationHelper == null) {
++            notificationHelper = new NotificationHelper();
++        }
++        return notificationHelper;
++    }
++
++    private List<Trip> awaitTask(Task<List<Trip>> task) throws Exception {
++        if (task.isComplete()) {
++            if (task.isSuccessful()) {
++                return task.getResult();
++            } else {
++                Exception e = task.getException();
++                throw e != null ? e : new RuntimeException("Task failed");
++            }
++        }
++        return Tasks.await(task, TASK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
++    }
++
++    @NonNull
++    @Override
++    public Result doWork() {
++        try {
++            Date now = (currentDate != null) ? currentDate : new Date();
++
++            TripRepository repo = getTripRepository();
++            Task<List<Trip>> task = repo.getAllAgentTrips();
++            if (task == null) {
++                return Result.success();
++            }
++
++            List<Trip> trips = awaitTask(task);
++            if (trips == null || trips.isEmpty()) {
++                return Result.success();
++            }
++
++            List<Trip> lateTrips = new ArrayList<>();
++            for (Trip trip : trips) {
++                if (trip == null || trip.getTotalPrice() == null) {
++                    continue;
++                }
++                BigDecimal paid = (trip.getPaidAmount() != null) ? trip.getPaidAmount() : BigDecimal.ZERO;
++                BigDecimal remaining;
++                try {
++                    remaining = TripCalculator.calculateRemainingBalance(trip.getTotalPrice(), paid);
++                } catch (IllegalArgumentException e) {
++                    continue;
++                }
++
++                if (TripCalculator.isTripLate(trip.getDepartureDate(), remaining, now)) {
++                    lateTrips.add(trip);
++                }
++            }
++
++            int lateCount = lateTrips.size();
++            if (lateCount > 0) {
++                BigDecimal totalLateAmount = TripCalculator.calculateTotalLateAmount(trips, now);
++                getNotificationHelper().showLatePaymentNotification(
++                        getApplicationContext(),
++                        lateCount,
++                        totalLateAmount
++                );
++            }
++
++            return Result.success();
++        } catch (Exception e) {
++            return Result.retry();
++        } catch (Throwable t) {
++            return Result.failure();
++        }
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/worker/NotificationHelper.java b/app/src/main/java/com/traveldesk/app/worker/NotificationHelper.java
+new file mode 100644
+index 0000000..7438daf
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/worker/NotificationHelper.java
+@@ -0,0 +1,108 @@
++package com.traveldesk.app.worker;
++
++import android.app.NotificationChannel;
++import android.app.NotificationManager;
++import android.content.Context;
++import android.os.Build;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.core.app.NotificationCompat;
++import androidx.core.app.NotificationManagerCompat;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.Locale;
++
++/**
++ * Helper class for managing late payment notifications and channels.
++ * Formats notification copy strictly without exposing passport numbers
++ * or any client PII per GC-10 and Section 9 of the specifications.
++ */
++public class NotificationHelper implements NotificationHelperWrapper {
++
++    public static final String CHANNEL_ID = "late_payments_channel";
++    public static final String CHANNEL_NAME = "Late Payment Alerts";
++    public static final String CHANNEL_DESCRIPTION = "Alerts for trips with overdue payments";
++    public static final String NOTIFICATION_TITLE = "TravelDesk: Late Payments";
++    public static final int NOTIFICATION_ID = 1001;
++
++    public NotificationHelper() {
++    }
++
++    /**
++     * Initializes the notification channel on Android O (API 26) and above.
++     *
++     * @param context Android context
++     */
++    public static void createNotificationChannel(@NonNull Context context) {
++        if (context == null) {
++            return;
++        }
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++            NotificationChannel channel = new NotificationChannel(
++                    CHANNEL_ID,
++                    CHANNEL_NAME,
++                    NotificationManager.IMPORTANCE_DEFAULT
++            );
++            channel.setDescription(CHANNEL_DESCRIPTION);
++            NotificationManager manager = context.getSystemService(NotificationManager.class);
++            if (manager != null) {
++                manager.createNotificationChannel(channel);
++            }
++        }
++    }
++
++    /**
++     * Formats the notification body text according to Section 4.7 (EXT-02) and GC-10.
++     * Example: "You have 2 late payments to collect totaling 3,450.000 TND."
++     * Contains zero client PII, zero client names, and zero passport numbers.
++     *
++     * @param lateTripCount number of late trips
++     * @param totalLateAmount aggregated overdue balance in TND
++     * @return formatted message string
++     */
++    public static String formatNotificationMessage(int lateTripCount, @Nullable BigDecimal totalLateAmount) {
++        BigDecimal safeAmount = (totalLateAmount != null)
++                ? totalLateAmount.setScale(3, RoundingMode.HALF_UP)
++                : BigDecimal.ZERO.setScale(3, RoundingMode.HALF_UP);
++        String formattedAmount = String.format(Locale.US, "%,.3f", safeAmount);
++        String paymentWord = (lateTripCount == 1) ? "late payment" : "late payments";
++        return String.format(Locale.US, "You have %d %s to collect totaling %s TND.",
++                lateTripCount, paymentWord, formattedAmount);
++    }
++
++    /**
++     * Displays a system notification with the count and total late amount.
++     * Respects Android 13+ POST_NOTIFICATIONS permission restrictions.
++     *
++     * @param context Android context
++     * @param lateTripCount number of overdue trips
++     * @param totalLateAmount total overdue balance in TND
++     */
++    @Override
++    public void showLatePaymentNotification(Context context, int lateTripCount, BigDecimal totalLateAmount) {
++        if (context == null || lateTripCount <= 0) {
++            return;
++        }
++
++        createNotificationChannel(context);
++
++        String message = formatNotificationMessage(lateTripCount, totalLateAmount);
++
++        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
++                .setSmallIcon(android.R.drawable.ic_dialog_alert)
++                .setContentTitle(NOTIFICATION_TITLE)
++                .setContentText(message)
++                .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
++                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
++                .setAutoCancel(true);
++
++        try {
++            NotificationManagerCompat manager = NotificationManagerCompat.from(context);
++            manager.notify(NOTIFICATION_ID, builder.build());
++        } catch (SecurityException ignored) {
++            // Gracefully handled when notification permission has not yet been granted
++        }
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/worker/NotificationHelperWrapper.java b/app/src/main/java/com/traveldesk/app/worker/NotificationHelperWrapper.java
+new file mode 100644
+index 0000000..e5819dc
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/worker/NotificationHelperWrapper.java
+@@ -0,0 +1,22 @@
++package com.traveldesk.app.worker;
++
++import android.content.Context;
++
++import java.math.BigDecimal;
++
++/**
++ * Interface abstraction for late payment notification delivery.
++ * Facilitates dependency injection and isolated unit testing.
++ */
++public interface NotificationHelperWrapper {
++
++    /**
++     * Displays a local system notification alerting the agent of late payments.
++     * Never includes passport numbers or sensitive client data (GC-10, Section 9).
++     *
++     * @param context Android context
++     * @param lateTripCount number of overdue trips
++     * @param totalLateAmount total overdue balance in TND
++     */
++    void showLatePaymentNotification(Context context, int lateTripCount, BigDecimal totalLateAmount);
++}
+diff --git a/app/src/test/java/com/traveldesk/app/worker/LatePaymentWorkerTest.java b/app/src/test/java/com/traveldesk/app/worker/LatePaymentWorkerTest.java
+new file mode 100644
+index 0000000..50a2b85
+--- /dev/null
++++ b/app/src/test/java/com/traveldesk/app/worker/LatePaymentWorkerTest.java
+@@ -0,0 +1,449 @@
++package com.traveldesk.app.worker;
++
++import android.content.Context;
++
++import androidx.work.ListenableWorker.Result;
++import androidx.work.PeriodicWorkRequest;
++import androidx.work.WorkerParameters;
++
++import com.google.android.gms.tasks.Tasks;
++import com.traveldesk.app.data.repository.TripRepository;
++import com.traveldesk.app.domain.engine.TripCalculator;
++import com.traveldesk.app.domain.model.Trip;
++import com.traveldesk.app.domain.model.TripStatus;
++
++import org.junit.Before;
++import org.junit.Test;
++import org.mockito.ArgumentCaptor;
++import org.mockito.Mock;
++import org.mockito.MockitoAnnotations;
++
++import java.math.BigDecimal;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Calendar;
++import java.util.Collections;
++import java.util.Date;
++import java.util.List;
++import java.util.concurrent.ExecutionException;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertTrue;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyInt;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++/**
++ * Pure unit tests for LatePaymentWorker, LatePaymentScheduler, and NotificationHelper.
++ * Covers:
++ * - BR-05 (15-day late window check)
++ * - BR-06 / DSH-03 (late amount aggregation in TND)
++ * - EXT-02 (09:00 AM daily background schedule)
++ * - GC-10 & Section 9 (Zero passport or client PII in notifications)
++ */
++public class LatePaymentWorkerTest {
++
++    @Mock
++    private Context mockContext;
++
++    @Mock
++    private WorkerParameters mockParams;
++
++    @Mock
++    private TripRepository mockTripRepository;
++
++    @Mock
++    private NotificationHelperWrapper mockNotificationHelper;
++
++    private Date referenceDate;
++    private static final long ONE_DAY_MS = 24L * 60 * 60 * 1000L;
++
++    @Before
++    public void setUp() {
++        MockitoAnnotations.openMocks(this);
++        // Fixed reference date: 2026-11-15 12:00:00 UTC
++        referenceDate = new Date(1763208000000L);
++    }
++
++    // =========================================================================
++    // 1. LatePaymentScheduler: calculateInitialDelayMillis Tests
++    // =========================================================================
++
++    @Test
++    public void testCalculateInitialDelayMillis_beforeNineAm() {
++        // Current time: 07:00:00.000 AM
++        Calendar now = Calendar.getInstance();
++        now.set(Calendar.HOUR_OF_DAY, 7);
++        now.set(Calendar.MINUTE, 0);
++        now.set(Calendar.SECOND, 0);
++        now.set(Calendar.MILLISECOND, 0);
++
++        long delayMillis = LatePaymentScheduler.calculateInitialDelayMillis(now, 9, 0);
++
++        // Expected delay: exactly 2 hours = 7,200,000 ms
++        long expectedDelay = 2L * 60 * 60 * 1000L;
++        assertEquals(expectedDelay, delayMillis);
++    }
++
++    @Test
++    public void testCalculateInitialDelayMillis_beforeNineAm_withMinutes() {
++        // Current time: 08:30:00.000 AM
++        Calendar now = Calendar.getInstance();
++        now.set(Calendar.HOUR_OF_DAY, 8);
++        now.set(Calendar.MINUTE, 30);
++        now.set(Calendar.SECOND, 0);
++        now.set(Calendar.MILLISECOND, 0);
++
++        long delayMillis = LatePaymentScheduler.calculateInitialDelayMillis(now, 9, 0);
++
++        // Expected delay: exactly 30 minutes = 1,800,000 ms
++        long expectedDelay = 30L * 60 * 1000L;
++        assertEquals(expectedDelay, delayMillis);
++    }
++
++    @Test
++    public void testCalculateInitialDelayMillis_exactNineAm() {
++        // Current time: exactly 09:00:00.000 AM
++        Calendar now = Calendar.getInstance();
++        now.set(Calendar.HOUR_OF_DAY, 9);
++        now.set(Calendar.MINUTE, 0);
++        now.set(Calendar.SECOND, 0);
++        now.set(Calendar.MILLISECOND, 0);
++
++        long delayMillis = LatePaymentScheduler.calculateInitialDelayMillis(now, 9, 0);
++
++        // Expected delay: 0 ms (execute immediately today)
++        assertEquals(0L, delayMillis);
++    }
++
++    @Test
++    public void testCalculateInitialDelayMillis_afterNineAm() {
++        // Current time: 10:00:00.000 AM
++        Calendar now = Calendar.getInstance();
++        now.set(Calendar.HOUR_OF_DAY, 10);
++        now.set(Calendar.MINUTE, 0);
++        now.set(Calendar.SECOND, 0);
++        now.set(Calendar.MILLISECOND, 0);
++
++        long delayMillis = LatePaymentScheduler.calculateInitialDelayMillis(now, 9, 0);
++
++        // Expected delay: 23 hours to next day 09:00 AM = 82,800,000 ms
++        long expectedDelay = 23L * 60 * 60 * 1000L;
++        assertEquals(expectedDelay, delayMillis);
++    }
++
++    @Test
++    public void testCalculateInitialDelayMillis_lateNight() {
++        // Current time: 23:00:00.000 PM
++        Calendar now = Calendar.getInstance();
++        now.set(Calendar.HOUR_OF_DAY, 23);
++        now.set(Calendar.MINUTE, 0);
++        now.set(Calendar.SECOND, 0);
++        now.set(Calendar.MILLISECOND, 0);
++
++        long delayMillis = LatePaymentScheduler.calculateInitialDelayMillis(now, 9, 0);
++
++        // Expected delay: 10 hours to next day 09:00 AM = 36,000,000 ms
++        long expectedDelay = 10L * 60 * 60 * 1000L;
++        assertEquals(expectedDelay, delayMillis);
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testCalculateInitialDelayMillis_nullCalendarThrows() {
++        LatePaymentScheduler.calculateInitialDelayMillis(null, 9, 0);
++    }
++
++    @Test(expected = IllegalArgumentException.class)
++    public void testCalculateInitialDelayMillis_invalidHourThrows() {
++        Calendar now = Calendar.getInstance();
++        LatePaymentScheduler.calculateInitialDelayMillis(now, 25, 0);
++    }
++
++    @Test
++    public void testBuildPeriodicWorkRequest() {
++        long delayMillis = 3600000L;
++        PeriodicWorkRequest request = LatePaymentScheduler.buildPeriodicWorkRequest(delayMillis);
++        assertNotNull(request);
++        assertNotNull(request.getId());
++    }
++
++    // =========================================================================
++    // 2. Notification Copy & GC-10 Privacy (Zero PII / Passport)
++    // =========================================================================
++
++    @Test
++    public void testFormatNotificationMessage_singular() {
++        BigDecimal amount = new BigDecimal("1250.000");
++        String message = NotificationHelper.formatNotificationMessage(1, amount);
++
++        assertEquals("You have 1 late payment to collect totaling 1,250.000 TND.", message);
++    }
++
++    @Test
++    public void testFormatNotificationMessage_plural() {
++        BigDecimal amount = new BigDecimal("3450.000");
++        String message = NotificationHelper.formatNotificationMessage(2, amount);
++
++        assertEquals("You have 2 late payments to collect totaling 3,450.000 TND.", message);
++    }
++
++    @Test
++    public void testFormatNotificationMessage_nullAmountHandledSafely() {
++        String message = NotificationHelper.formatNotificationMessage(3, null);
++
++        assertEquals("You have 3 late payments to collect totaling 0.000 TND.", message);
++    }
++
++    @Test
++    public void testNotificationDoesNotContainPassportOrSensitiveClientData() {
++        // GC-10 & Section 9: Passport or sensitive client data must NEVER appear in notifications
++        String message = NotificationHelper.formatNotificationMessage(2, new BigDecimal("3450.000"));
++
++        assertFalse("Notification must not contain passport label", message.toLowerCase().contains("passport"));
++        assertFalse("Notification must not contain sample passport number", message.contains("A12345678"));
++        assertFalse("Notification must not contain client name", message.toLowerCase().contains("ahmed"));
++        assertFalse("Notification must not contain client label", message.toLowerCase().contains("client"));
++        assertTrue("Notification must mention late payment count", message.contains("2 late payments"));
++        assertTrue("Notification must specify TND currency", message.contains("3,450.000 TND"));
++    }
++
++    @Test
++    public void testShowNotification_zeroCountIgnored() {
++        NotificationHelper helper = new NotificationHelper();
++        // Should return early and not crash when count <= 0 or context null
++        helper.showLatePaymentNotification(mockContext, 0, new BigDecimal("100.000"));
++        helper.showLatePaymentNotification(null, 2, new BigDecimal("100.000"));
++    }
++
++    // =========================================================================
++    // 3. LatePaymentWorker: doWork Execution & Verification
++    // =========================================================================
++
++    @Test
++    public void testDoWork_whenLateTripsExist_triggersNotification() {
++        // Trip 1: Departure in 5 days (<= 15 days), remaining balance = 2,000 TND -> LATE
++        Trip trip1 = new Trip();
++        trip1.setId("trip-1");
++        trip1.setAgentId("agent-1");
++        trip1.setClientId("client-1");
++        trip1.setCountry("France");
++        trip1.setCity("Paris");
++        trip1.setDepartureDate(new Date(referenceDate.getTime() + 5 * ONE_DAY_MS));
++        trip1.setReturnDate(new Date(referenceDate.getTime() + 10 * ONE_DAY_MS));
++        trip1.setTotalPrice(new BigDecimal("3000.000"));
++        trip1.setPaidAmount(new BigDecimal("1000.000"));
++        trip1.setStatus(TripStatus.PENDING);
++
++        // Trip 2: Departure in 12 days (<= 15 days), remaining balance = 1,450 TND -> LATE
++        Trip trip2 = new Trip();
++        trip2.setId("trip-2");
++        trip2.setAgentId("agent-1");
++        trip2.setClientId("client-2");
++        trip2.setCountry("Italy");
++        trip2.setCity("Rome");
++        trip2.setDepartureDate(new Date(referenceDate.getTime() + 12 * ONE_DAY_MS));
++        trip2.setReturnDate(new Date(referenceDate.getTime() + 18 * ONE_DAY_MS));
++        trip2.setTotalPrice(new BigDecimal("2000.000"));
++        trip2.setPaidAmount(new BigDecimal("550.000"));
++        trip2.setStatus(TripStatus.PENDING);
++
++        List<Trip> trips = Arrays.asList(trip1, trip2);
++        when(mockTripRepository.getAllAgentTrips()).thenReturn(Tasks.forResult(trips));
++
++        LatePaymentWorker worker = new LatePaymentWorker(
++                mockContext,
++                mockParams,
++                mockTripRepository,
++                mockNotificationHelper
++        );
++        worker.setCurrentDate(referenceDate);
++
++        Result result = worker.doWork();
++
++        assertEquals(Result.success(), result);
++
++        // Verify notification helper was triggered with count = 2 and total = 3,450.000 TND
++        ArgumentCaptor<Integer> countCaptor = ArgumentCaptor.forClass(Integer.class);
++        ArgumentCaptor<BigDecimal> amountCaptor = ArgumentCaptor.forClass(BigDecimal.class);
++
++        verify(mockNotificationHelper).showLatePaymentNotification(
++                any(),
++                countCaptor.capture(),
++                amountCaptor.capture()
++        );
++
++        assertEquals(Integer.valueOf(2), countCaptor.getValue());
++        BigDecimal expectedTotal = new BigDecimal("3450.000");
++        assertEquals(0, expectedTotal.compareTo(amountCaptor.getValue()));
++    }
++
++    @Test
++    public void testDoWork_whenZeroLateTripsExist_doesNotPostNotification() {
++        // Trip 1: Departure in 30 days (> 15 days) -> NOT late
++        Trip trip1 = new Trip();
++        trip1.setId("trip-future");
++        trip1.setAgentId("agent-1");
++        trip1.setClientId("client-1");
++        trip1.setCountry("Japan");
++        trip1.setCity("Tokyo");
++        trip1.setDepartureDate(new Date(referenceDate.getTime() + 30 * ONE_DAY_MS));
++        trip1.setReturnDate(new Date(referenceDate.getTime() + 40 * ONE_DAY_MS));
++        trip1.setTotalPrice(new BigDecimal("5000.000"));
++        trip1.setPaidAmount(new BigDecimal("2000.000"));
++        trip1.setStatus(TripStatus.CONFIRMED);
++
++        // Trip 2: Fully paid (remaining balance = 0) -> NOT late
++        Trip trip2 = new Trip();
++        trip2.setId("trip-paid");
++        trip2.setAgentId("agent-1");
++        trip2.setClientId("client-2");
++        trip2.setCountry("Spain");
++        trip2.setCity("Madrid");
++        trip2.setDepartureDate(new Date(referenceDate.getTime() + 5 * ONE_DAY_MS));
++        trip2.setReturnDate(new Date(referenceDate.getTime() + 10 * ONE_DAY_MS));
++        trip2.setTotalPrice(new BigDecimal("1500.000"));
++        trip2.setPaidAmount(new BigDecimal("1500.000"));
++        trip2.setStatus(TripStatus.CONFIRMED);
++
++        List<Trip> trips = Arrays.asList(trip1, trip2);
++        when(mockTripRepository.getAllAgentTrips()).thenReturn(Tasks.forResult(trips));
++
++        LatePaymentWorker worker = new LatePaymentWorker(
++                mockContext,
++                mockParams,
++                mockTripRepository,
++                mockNotificationHelper
++        );
++        worker.setCurrentDate(referenceDate);
++
++        Result result = worker.doWork();
++
++        assertEquals(Result.success(), result);
++
++        // Notification must NEVER be triggered when zero trips are late
++        verify(mockNotificationHelper, never()).showLatePaymentNotification(any(), anyInt(), any());
++    }
++
++    @Test
++    public void testDoWork_whenTripsListIsEmpty_doesNotPostNotification() {
++        when(mockTripRepository.getAllAgentTrips()).thenReturn(Tasks.forResult(Collections.emptyList()));
++
++        LatePaymentWorker worker = new LatePaymentWorker(
++                mockContext,
++                mockParams,
++                mockTripRepository,
++                mockNotificationHelper
++        );
++        worker.setCurrentDate(referenceDate);
++
++        Result result = worker.doWork();
++
++        assertEquals(Result.success(), result);
++        verify(mockNotificationHelper, never()).showLatePaymentNotification(any(), anyInt(), any());
++    }
++
++    @Test
++    public void testDoWork_whenTripsTaskIsNull_doesNotPostNotification() {
++        when(mockTripRepository.getAllAgentTrips()).thenReturn(null);
++
++        LatePaymentWorker worker = new LatePaymentWorker(
++                mockContext,
++                mockParams,
++                mockTripRepository,
++                mockNotificationHelper
++        );
++        worker.setCurrentDate(referenceDate);
++
++        Result result = worker.doWork();
++
++        assertEquals(Result.success(), result);
++        verify(mockNotificationHelper, never()).showLatePaymentNotification(any(), anyInt(), any());
++    }
++
++    @Test
++    public void testDoWork_mixedTrips_onlyLateTripsAggregated() {
++        // Late trip 1: 5 days away, remaining = 500 TND
++        Trip lateTrip = new Trip();
++        lateTrip.setId("late-1");
++        lateTrip.setDepartureDate(new Date(referenceDate.getTime() + 5 * ONE_DAY_MS));
++        lateTrip.setTotalPrice(new BigDecimal("1000.000"));
++        lateTrip.setPaidAmount(new BigDecimal("500.000"));
++
++        // Non-late trip: fully paid
++        Trip paidTrip = new Trip();
++        paidTrip.setId("paid-1");
++        paidTrip.setDepartureDate(new Date(referenceDate.getTime() + 3 * ONE_DAY_MS));
++        paidTrip.setTotalPrice(new BigDecimal("2000.000"));
++        paidTrip.setPaidAmount(new BigDecimal("2000.000"));
++
++        // Non-late trip: far future (> 15 days)
++        Trip futureTrip = new Trip();
++        futureTrip.setId("future-1");
++        futureTrip.setDepartureDate(new Date(referenceDate.getTime() + 25 * ONE_DAY_MS));
++        futureTrip.setTotalPrice(new BigDecimal("3000.000"));
++        futureTrip.setPaidAmount(new BigDecimal("1000.000"));
++
++        when(mockTripRepository.getAllAgentTrips()).thenReturn(Tasks.forResult(Arrays.asList(lateTrip, paidTrip, futureTrip)));
++
++        LatePaymentWorker worker = new LatePaymentWorker(
++                mockContext,
++                mockParams,
++                mockTripRepository,
++                mockNotificationHelper
++        );
++        worker.setCurrentDate(referenceDate);
++
++        Result result = worker.doWork();
++
++        assertEquals(Result.success(), result);
++
++        ArgumentCaptor<Integer> countCaptor = ArgumentCaptor.forClass(Integer.class);
++        ArgumentCaptor<BigDecimal> amountCaptor = ArgumentCaptor.forClass(BigDecimal.class);
++
++        verify(mockNotificationHelper).showLatePaymentNotification(
++                any(),
++                countCaptor.capture(),
++                amountCaptor.capture()
++        );
++
++        assertEquals(Integer.valueOf(1), countCaptor.getValue());
++        assertEquals(0, new BigDecimal("500.000").compareTo(amountCaptor.getValue()));
++    }
++
++    @Test
++    public void testDoWork_whenRepositoryThrowsException_returnsRetry() {
++        when(mockTripRepository.getAllAgentTrips()).thenReturn(
++                Tasks.forException(new RuntimeException("Simulated Firestore timeout"))
++        );
++
++        LatePaymentWorker worker = new LatePaymentWorker(
++                mockContext,
++                mockParams,
++                mockTripRepository,
++                mockNotificationHelper
++        );
++
++        Result result = worker.doWork();
++
++        assertEquals(Result.retry(), result);
++        verify(mockNotificationHelper, never()).showLatePaymentNotification(any(), anyInt(), any());
++    }
++
++    @Test
++    public void testWorkerSetters() {
++        LatePaymentWorker worker = new LatePaymentWorker(mockContext, mockParams);
++        worker.setTripRepository(mockTripRepository);
++        worker.setNotificationHelper(mockNotificationHelper);
++        worker.setCurrentDate(referenceDate);
++
++        when(mockTripRepository.getAllAgentTrips()).thenReturn(Tasks.forResult(Collections.emptyList()));
++
++        Result result = worker.doWork();
++        assertEquals(Result.success(), result);
++    }
++}
