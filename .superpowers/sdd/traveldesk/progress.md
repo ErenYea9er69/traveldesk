@@ -19,8 +19,8 @@
 ---
 
 ## Tasks Status
-- [ ] Task 1: Android Project Scaffolding & Gradle Build Configuration
-- [ ] Task 2: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`)
+- [x] Task 1: Android Project Scaffolding & Gradle Build Configuration (commits 3f83e0b..24239c9, review clean)
+- [x] Task 2: Domain Data Models & Pure Java Business Logic Engine (`TripCalculator`)
 - [ ] Task 3: Cloud Firestore Schema, Security Rules & Local Emulator Setup
 - [ ] Task 4: Authentication & User Session Service (`AuthRepository`)
 - [ ] Task 5: Client Repository & Cascade Deletion Engine (`ClientRepository`)
