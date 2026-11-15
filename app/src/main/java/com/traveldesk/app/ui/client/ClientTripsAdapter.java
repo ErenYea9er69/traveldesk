@@ -115,7 +115,7 @@ public class ClientTripsAdapter extends RecyclerView.Adapter<ClientTripsAdapter.
                 binding.tvTripStatus.setBackgroundResource(R.drawable.badge_confirmed);
                 binding.tvTripStatus.setTextColor(ContextCompat.getColor(context, R.color.badge_confirmed_text));
             } else if (status == TripStatus.COMPLETED) {
-                binding.tvTripStatus.setText("Completed");
+                binding.tvTripStatus.setText(R.string.trip_completed_badge);
                 binding.tvTripStatus.setBackgroundResource(R.drawable.badge_pending);
                 binding.tvTripStatus.setTextColor(ContextCompat.getColor(context, R.color.badge_pending_text));
             } else {

@@ -110,6 +110,7 @@
     <string name="trip_payment_title">Trip and payment</string>
     <string name="trip_confirmed_badge">Confirmed</string>
     <string name="trip_pending_badge">Pending</string>
+    <string name="trip_completed_badge">Completed</string>
     <string name="trip_late_badge">Late</string>
     <string name="trip_departs_in_days">Departs in %1$d days</string>
     <string name="trip_departs_today">Departs today</string>

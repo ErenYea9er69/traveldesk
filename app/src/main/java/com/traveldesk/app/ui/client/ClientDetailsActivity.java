@@ -44,6 +44,7 @@ public class ClientDetailsActivity extends AppCompatActivity {
     private ClientTripsAdapter tripsAdapter;
     private SavedSuggestionsAdapter suggestionsAdapter;
     private String clientId;
+    private Dialog deleteDialog;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -61,8 +62,6 @@ public class ClientDetailsActivity extends AppCompatActivity {
 
         initViews();
         observeUiState();
-
-        viewModel.loadClientDetails(clientId);
     }
 
     @Override
@@ -70,6 +69,15 @@ public class ClientDetailsActivity extends AppCompatActivity {
         super.onResume();
         if (viewModel != null && clientId != null) {
             viewModel.loadClientDetails(clientId);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (deleteDialog != null && deleteDialog.isShowing()) {
+            deleteDialog.dismiss();
+            deleteDialog = null;
         }
     }
 
@@ -270,14 +278,18 @@ public class ClientDetailsActivity extends AppCompatActivity {
      * of child trips and payments that will disappear (CLI-05, BR-08, T-11).
      */
     private void showDeleteClientDialog(@NonNull ClientDetailsUiState state) {
-        Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (deleteDialog != null && deleteDialog.isShowing()) {
+            deleteDialog.dismiss();
+        }
+
+        deleteDialog = new Dialog(this);
+        deleteDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         DialogDeleteClientBinding dialogBinding = DialogDeleteClientBinding.inflate(LayoutInflater.from(this));
-        dialog.setContentView(dialogBinding.getRoot());
+        deleteDialog.setContentView(dialogBinding.getRoot());
 
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        if (deleteDialog.getWindow() != null) {
+            deleteDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }
 
         Client client = state.getClient();
@@ -292,14 +304,20 @@ public class ClientDetailsActivity extends AppCompatActivity {
         dialogBinding.tvDeleteMessage.setText(warningMsg);
 
         // Negative cancel button
-        dialogBinding.btnCancelDelete.setOnClickListener(v -> dialog.dismiss());
+        dialogBinding.btnCancelDelete.setOnClickListener(v -> {
+            if (deleteDialog != null) {
+                deleteDialog.dismiss();
+            }
+        });
 
         // Positive destructive delete button (Crimson #B42318)
         dialogBinding.btnConfirmDelete.setOnClickListener(v -> {
-            dialog.dismiss();
+            if (deleteDialog != null) {
+                deleteDialog.dismiss();
+            }
             viewModel.deleteClientCascade();
         });
 
-        dialog.show();
+        deleteDialog.show();
     }
 }
