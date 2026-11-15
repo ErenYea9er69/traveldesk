@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(agentId) {
+      return isAuthenticated() && request.auth.uid == agentId;
+    }
+
+    function agentIdUnchanged() {
+      return request.resource.data.agentId == resource.data.agentId;
+    }
+
+    // Clients Collection (BR-01 Data Isolation)
+    match /clients/{clientId} {
+      allow read: if isOwner(resource.data.agentId);
+      allow create: if isOwner(request.resource.data.agentId);
+      allow update: if isOwner(resource.data.agentId) && agentIdUnchanged();
+      allow delete: if isOwner(resource.data.agentId);
+    }
+
+    // Trips Collection (BR-01, Status Whitelist, Positive Total Price)
+    match /trips/{tripId} {
+      allow read: if isOwner(resource.data.agentId);
+      allow create: if isOwner(request.resource.data.agentId)
+                    && request.resource.data.status in ['pending', 'confirmed', 'completed']
+                    && request.resource.data.totalPrice > 0;
+      allow update: if isOwner(resource.data.agentId)
+                    && agentIdUnchanged()
+                    && request.resource.data.status in ['pending', 'confirmed', 'completed']
+                    && request.resource.data.totalPrice > 0;
+      allow delete: if isOwner(resource.data.agentId);
+    }
+
+    // Payments Collection (BR-01, Positive Amount, Method Whitelist, Cross-Document Trip Ownership)
+    match /payments/{paymentId} {
+      allow read: if isOwner(resource.data.agentId);
+      allow create: if isOwner(request.resource.data.agentId)
+                    && request.resource.data.amount > 0
+                    && request.resource.data.method in ['cash', 'card', 'transfer']
+                    && get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data.agentId == request.auth.uid;
+      allow update: if isOwner(resource.data.agentId)
+                    && agentIdUnchanged()
+                    && request.resource.data.amount > 0
+                    && request.resource.data.method in ['cash', 'card', 'transfer']
+                    && get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data.agentId == request.auth.uid;
+      allow delete: if isOwner(resource.data.agentId);
+    }
+
+    // AI Suggestions Collection (BR-01 Data Isolation)
+    match /aiSuggestions/{suggestionId} {
+      allow read: if isOwner(resource.data.agentId);
+      allow create: if isOwner(request.resource.data.agentId);
+      allow update: if isOwner(resource.data.agentId) && agentIdUnchanged();
+      allow delete: if isOwner(resource.data.agentId);
+    }
+  }
+}
