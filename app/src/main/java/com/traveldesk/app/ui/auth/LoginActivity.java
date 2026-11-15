@@ -115,8 +115,8 @@ public class LoginActivity extends AppCompatActivity {
                 binding.layoutErrorBanner.setVisibility(View.GONE);
             }
 
-            // Success state: navigate to Dashboard
-            if (state.isSuccess()) {
+            // Success state: navigate to Dashboard (only on auth success, not on info/reset email)
+            if (state.isSuccess() && state.getInfoMessage() == null) {
                 navigateToDashboard();
             }
         });

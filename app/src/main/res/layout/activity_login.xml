@@ -172,7 +172,7 @@
             android:layout_width="32dp"
             android:layout_height="32dp"
             android:indeterminate="true"
-            android:indeterminateTint="@color/primary"
+            android:indeterminateTint="@color/text_white"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@id/btnLogin"
             app:layout_constraintEnd_toEndOf="@id/btnLogin"

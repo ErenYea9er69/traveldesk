@@ -1,5 +1,6 @@
 package com.traveldesk.app.ui.auth;
 
+import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
@@ -126,9 +127,14 @@ public class AuthViewModel extends ViewModel {
 
     private void updateState(AuthUiState state) {
         try {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                uiState.setValue(state);
+            } else {
+                uiState.postValue(state);
+            }
+        } catch (RuntimeException e) {
+            // JVM unit test fallback where Android Looper is unmocked
             uiState.setValue(state);
-        } catch (IllegalStateException | NullPointerException e) {
-            uiState.postValue(state);
         }
     }
 }
