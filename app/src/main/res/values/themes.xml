@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Base TravelDesk Material 3 Theme -->
+    <style name="Theme.TravelDesk" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Brand Colors -->
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorOnPrimary">@color/text_white</item>
+        <item name="colorPrimaryContainer">@color/primary_tint</item>
+        <item name="colorOnPrimaryContainer">@color/primary_variant</item>
+        <item name="colorSecondary">@color/primary_variant</item>
+        <item name="colorOnSecondary">@color/text_white</item>
+        <item name="colorSecondaryContainer">@color/primary_tint</item>
+        <item name="colorOnSecondaryContainer">@color/primary_variant</item>
+
+        <!-- Surface and Background -->
+        <item name="android:colorBackground">@color/app_background</item>
+        <item name="colorOnBackground">@color/text_primary</item>
+        <item name="colorSurface">@color/surface_card</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSurfaceVariant">@color/app_background</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+
+        <!-- Outlines & Dividers -->
+        <item name="colorOutline">@color/divider_color</item>
+        <item name="colorOutlineVariant">@color/surface_subtle</item>
+
+        <!-- Semantic Error Colors -->
+        <item name="colorError">@color/badge_error_text</item>
+        <item name="colorOnError">@color/text_white</item>
+        <item name="colorErrorContainer">@color/badge_error_bg</item>
+        <item name="colorOnErrorContainer">@color/badge_error_text</item>
+
+        <!-- System Windows (Operate Mode: Dark Surface Status Bar) -->
+        <item name="android:statusBarColor">@color/dark_surface</item>
+        <item name="android:navigationBarColor">@color/dark_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+
+        <!-- Default Component Styles -->
+        <item name="textInputStyle">@style/Widget.TravelDesk.TextInputLayout</item>
+        <item name="materialButtonStyle">@style/Widget.TravelDesk.Button</item>
+        <item name="materialCardViewStyle">@style/Widget.TravelDesk.CardView</item>
+        <item name="chipStyle">@style/Widget.TravelDesk.Chip</item>
+    </style>
+
+    <!-- ================================================================= -->
+    <!-- Typography Styles (from DESIGN.md)                                -->
+    <!-- ================================================================= -->
+
+    <!-- Header Large: Hero / Screen Title (24sp, SemiBold / Bold) -->
+    <style name="TextAppearance.TravelDesk.Hero" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:textSize">@dimen/text_size_hero</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.02</item>
+    </style>
+
+    <!-- Header Medium: Section Title (18sp, SemiBold) -->
+    <style name="TextAppearance.TravelDesk.SectionTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">@dimen/text_size_section</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Header Small: Card Heading (15sp, Medium) -->
+    <style name="TextAppearance.TravelDesk.CardHeading" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:textSize">@dimen/text_size_card_heading</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Body Regular: (14sp, Regular) -->
+    <style name="TextAppearance.TravelDesk.Body" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textSize">@dimen/text_size_body</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <!-- Body Secondary: (14sp, Secondary text) -->
+    <style name="TextAppearance.TravelDesk.BodySecondary" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textSize">@dimen/text_size_body</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <!-- Body Small / Caption: (12sp, Medium) -->
+    <style name="TextAppearance.TravelDesk.Caption" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">@dimen/text_size_caption</item>
+        <item name="android:textColor">@color/text_muted</item>
+    </style>
+
+    <!-- Micro Badge / Stat Label: (11sp, Bold, Uppercase) -->
+    <style name="TextAppearance.TravelDesk.MicroBadge" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">@dimen/text_size_micro</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <!-- ================================================================= -->
+    <!-- Component Styles                                                  -->
+    <!-- ================================================================= -->
+
+    <!-- Primary Material Button -->
+    <style name="Widget.TravelDesk.Button" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/primary</item>
+        <item name="android:textColor">@color/text_white</item>
+        <item name="cornerRadius">@dimen/radius_sm</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">@dimen/text_size_body</item>
+    </style>
+
+    <!-- Dark Navy Button -->
+    <style name="Widget.TravelDesk.Button.Dark" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/dark_surface</item>
+        <item name="android:textColor">@color/text_white</item>
+        <item name="cornerRadius">@dimen/radius_sm</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">@dimen/text_size_body</item>
+    </style>
+
+    <!-- Outlined Button -->
+    <style name="Widget.TravelDesk.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="strokeColor">@color/primary_border</item>
+        <item name="strokeWidth">@dimen/card_stroke_width</item>
+        <item name="cornerRadius">@dimen/radius_sm</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">@dimen/text_size_body</item>
+    </style>
+
+    <!-- Text Button -->
+    <style name="Widget.TravelDesk.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:minHeight">@dimen/min_touch_target</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">@dimen/text_size_body</item>
+    </style>
+
+    <!-- Outlined TextInputLayout -->
+    <style name="Widget.TravelDesk.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">@dimen/radius_sm</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/radius_sm</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/radius_sm</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/radius_sm</item>
+        <item name="boxStrokeColor">@color/text_input_box_stroke</item>
+        <item name="boxStrokeWidth">@dimen/card_stroke_width</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="hintTextColor">@color/primary</item>
+        <item name="boxBackgroundColor">@color/surface_card</item>
+        <item name="android:minHeight">@dimen/input_height</item>
+    </style>
+
+    <!-- MaterialCardView (Standard White Card) -->
+    <style name="Widget.TravelDesk.CardView" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="cardElevation">@dimen/elevation_subtle</item>
+        <item name="cardBackgroundColor">@color/surface_card</item>
+        <item name="strokeColor">@color/divider_color</item>
+        <item name="strokeWidth">@dimen/card_stroke_width</item>
+    </style>
+
+    <!-- MaterialCardView (Dark Navy Variant) -->
+    <style name="Widget.TravelDesk.CardView.Dark" parent="Widget.Material3.CardView.Filled">
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="cardElevation">@dimen/elevation_none</item>
+        <item name="cardBackgroundColor">@color/dark_surface_card</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
+    <!-- MaterialCardView (Late Warning Peach Alert) -->
+    <style name="Widget.TravelDesk.CardView.LateAlert" parent="Widget.Material3.CardView.Filled">
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="cardElevation">@dimen/elevation_none</item>
+        <item name="cardBackgroundColor">@color/badge_late_bg</item>
+        <item name="strokeColor">@color/badge_late_border</item>
+        <item name="strokeWidth">@dimen/card_stroke_width</item>
+    </style>
+
+    <!-- Filter / Taste Chip -->
+    <style name="Widget.TravelDesk.Chip" parent="Widget.Material3.Chip.Filter">
+        <item name="chipCornerRadius">@dimen/radius_pill</item>
+        <item name="chipMinTouchTargetSize">@dimen/min_touch_target</item>
+        <item name="chipStrokeColor">@color/chip_stroke_color</item>
+        <item name="chipStrokeWidth">@dimen/card_stroke_width</item>
+        <item name="android:textColor">@color/chip_text_color</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipBackgroundColor">@color/chip_background_color</item>
+    </style>
+
+</resources>

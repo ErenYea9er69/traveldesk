@@ -1,3 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Application Identity -->
     <string name="app_name">TravelDesk</string>
+    <string name="app_tagline">Smart Travel Agency Management</string>
+    <string name="currency_tnd">TND</string>
+
+    <!-- Common Actions -->
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_add">Add</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_close">Close</string>
+    <string name="action_open">Open</string>
+    <string name="action_see_all">See all</string>
+    <string name="action_reveal">Reveal</string>
+    <string name="action_hide">Hide</string>
+    <string name="action_filter">Filter</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_clients">Clients</string>
+    <string name="nav_trips">Trips</string>
+    <string name="nav_account">Account</string>
+
+    <!-- Authentication -->
+    <string name="auth_welcome_back">Welcome back</string>
+    <string name="auth_sign_in_subtitle">Sign in to manage your clients, trips and payments.</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_wrong_password">Wrong password. Try again.</string>
+    <string name="auth_login_button">Log in</string>
+    <string name="auth_forgot_password">Forgot your password?</string>
+    <string name="auth_new_agent">New agent?</string>
+    <string name="auth_create_account">Create an account</string>
+    <string name="auth_create_your_account">Create your account</string>
+    <string name="auth_one_account_subtitle">One account per agent. Your clients stay private to you.</string>
+    <string name="auth_full_name">Full name</string>
+    <string name="auth_password_hint">At least 8 characters</string>
+    <string name="auth_confirm_password">Confirm password</string>
+    <string name="auth_already_registered">Already registered?</string>
+    <string name="auth_error_passwords_mismatch">Passwords do not match.</string>
+    <string name="auth_error_password_too_short">Password must be at least 8 characters.</string>
+    <string name="auth_error_invalid_email">Please enter a valid email address.</string>
+    <string name="auth_error_required_fields">Please fill in all required fields.</string>
+    <string name="auth_error_generic">Authentication failed. Please try again.</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_hello">Hello, %1$s</string>
+    <string name="dashboard_late_payments_title">Late payments to collect</string>
+    <string name="dashboard_late_trips_subtitle">%1$d trips depart within 15 days</string>
+    <string name="dashboard_late_trips_single">1 trip departs within 15 days</string>
+    <string name="dashboard_clients_title">Clients</string>
+    <string name="dashboard_upcoming_title">Upcoming</string>
+    <string name="dashboard_all_clients">All clients</string>
+    <string name="dashboard_add_client">Add client</string>
+    <string name="dashboard_next_departures">Next departures</string>
+    <string name="dashboard_six_month_revenue">Revenue, 6 months</string>
+
+    <!-- Client Management -->
+    <string name="client_list_title">Clients</string>
+    <string name="client_list_count_format">%1$d clients, sorted by name</string>
+    <string name="client_search_hint">Search clients by name or phone...</string>
+    <string name="client_edit_title">Edit client</string>
+    <string name="client_add_title">Add client</string>
+    <string name="client_full_name_label">Full name *</string>
+    <string name="client_phone_label">Phone *</string>
+    <string name="client_phone_hint">Use 8 digits, or start with +</string>
+    <string name="client_email_label">Email</string>
+    <string name="client_city_label">City</string>
+    <string name="client_passport_label">Passport number</string>
+    <string name="client_travel_tastes_label">Travel tastes</string>
+    <string name="client_taste_beach">Beach</string>
+    <string name="client_taste_culture">Culture</string>
+    <string name="client_taste_adventure">Adventure</string>
+    <string name="client_taste_nature">Nature</string>
+    <string name="client_taste_shopping">Shopping</string>
+    <string name="client_taste_relaxation">Relaxation</string>
+    <string name="client_save_button">Save client</string>
+    <string name="client_file_title">Client file</string>
+    <string name="client_passport_masked_placeholder">••••••789</string>
+    <string name="client_trips_section">Trips</string>
+    <string name="client_saved_ideas_section">Saved ideas</string>
+    <string name="client_saved_date_format">Saved %1$s · %2$s TND</string>
+    <string name="client_status_converted">Converted</string>
+    <string name="client_status_not_converted">Not converted</string>
+    <string name="client_add_trip">Add trip</string>
+    <string name="client_ai_ideas">AI ideas</string>
+    <string name="client_delete_dialog_title">Delete %1$s?</string>
+    <string name="client_delete_dialog_message">Her file, trips, payments and saved ideas will be removed. This action is permanent.</string>
+    <string name="client_delete_dialog_message_generic">All data for this client, including trips, payments and saved ideas, will be permanently removed.</string>
+    <string name="client_delete_confirm">Delete</string>
+    <string name="client_trips_count_single">1 trip</string>
+    <string name="client_trips_count_multiple">%1$d trips</string>
+
+    <!-- Trip & Payment Management -->
+    <string name="trip_payment_title">Trip and payment</string>
+    <string name="trip_confirmed_badge">Confirmed</string>
+    <string name="trip_pending_badge">Pending</string>
+    <string name="trip_late_badge">Late</string>
+    <string name="trip_departs_in_days">Departs in %1$d days</string>
+    <string name="trip_departs_today">Departs today</string>
+    <string name="trip_paid_label">Paid</string>
+    <string name="trip_total_label">Total</string>
+    <string name="trip_remaining_label">Remaining</string>
+    <string name="trip_white_mark_hint">White mark: 30 percent confirms the trip</string>
+    <string name="trip_log_payment_section">Log a payment</string>
+    <string name="trip_payment_amount_label">Amount (TND)</string>
+    <string name="trip_payment_date_label">Date</string>
+    <string name="trip_payment_method_cash">Cash</string>
+    <string name="trip_payment_method_card">Card</string>
+    <string name="trip_payment_method_transfer">Transfer</string>
+    <string name="trip_log_payment_button">Log payment</string>
+    <string name="trip_history_section">History</string>
+    <string name="trip_paid_of_total_format">Paid %1$s of %2$s TND</string>
+    <string name="trip_left_late_format">%1$s left · Late</string>
+    <string name="trip_left_format">%1$s left</string>
+    <string name="trip_remaining_balance_display">%1$s TND</string>
+    <string name="trip_delete_dialog_title">Delete trip?</string>
+    <string name="trip_delete_dialog_message">This trip and all its payment records will be permanently removed.</string>
+    <string name="trips_upcoming_departures">%1$d upcoming departures</string>
+    <string name="trips_filter_all">All %1$d</string>
+    <string name="trips_filter_late">Late %1$d</string>
+    <string name="trips_filter_pending">Pending %1$d</string>
+    <string name="trips_filter_confirmed">Confirmed %1$d</string>
+
+    <!-- AI Destination Assistant -->
+    <string name="ai_destination_ideas_title">Destination ideas</string>
+    <string name="ai_tastes_added_automatically">Tastes added automatically</string>
+    <string name="ai_not_proposed_again">Not proposed again: %1$s</string>
+    <string name="ai_budget_label">Budget (TND)</string>
+    <string name="ai_season_label">Season</string>
+    <string name="ai_season_spring">Spring</string>
+    <string name="ai_season_summer">Summer</string>
+    <string name="ai_season_autumn">Autumn</string>
+    <string name="ai_season_winter">Winter</string>
+    <string name="ai_days_label">Days (1 to 30)</string>
+    <string name="ai_travelers_label">Travelers (1 to 10)</string>
+    <string name="ai_get_ideas_button">Get 3 ideas</string>
+    <string name="ai_connection_notice">Needs an internet connection. Waits up to 30 seconds.</string>
+    <string name="ai_finding_destinations_title">Finding 3 destinations</string>
+    <string name="ai_finding_destinations_subtitle">Checking tastes, season, budget and past trips for %1$s.</string>
+    <string name="ai_getting_ideas">Getting ideas</string>
+    <string name="ai_three_ideas_for_client">3 ideas for %1$s</string>
+    <string name="ai_estimated_label">Estimated</string>
+    <string name="ai_saved_badge">Saved</string>
+    <string name="ai_save_button">Save</string>
+    <string name="ai_create_trip_button">Create trip</string>
+    <string name="ai_price_disclaimer">Estimated price, check with suppliers.</string>
+
+    <!-- Account & Settings -->
+    <string name="account_title">Account</string>
+    <string name="account_late_alert_title">Late payment alert</string>
+    <string name="account_late_alert_time">Every day at 9:00</string>
+    <string name="account_offline_data_title">Offline data</string>
+    <string name="account_offline_synced_format">Synced %1$s ago</string>
+    <string name="account_up_to_date">Up to date</string>
+    <string name="account_pdf_export_title">Client file export</string>
+    <string name="account_pdf_export_subtitle">PDF with trips and payments</string>
+    <string name="account_open_button">Open</string>
+    <string name="account_logout_button">Log out</string>
+
+    <!-- System Notifications -->
+    <string name="notification_channel_name">TravelDesk Alerts</string>
+    <string name="notification_channel_description">Daily notifications for late payments and upcoming departures</string>
+    <string name="notification_late_title">Late Payments Due</string>
+    <string name="notification_late_single">You have 1 late payment to collect.</string>
+    <string name="notification_late_multiple">You have %1$d late payments to collect.</string>
 </resources>

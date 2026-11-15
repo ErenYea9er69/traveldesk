@@ -7,9 +7,9 @@
 
     <application
         android:allowBackup="true"
-        android:label="TravelDesk"
+        android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+        android:theme="@style/Theme.TravelDesk">
 
         <activity
             android:name=".MainActivity"

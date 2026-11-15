@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spacing & Margins (8dp grid rhythm) -->
+    <dimen name="spacing_2xs">2dp</dimen>
+    <dimen name="spacing_xs">4dp</dimen>
+    <dimen name="spacing_sm">8dp</dimen>
+    <dimen name="spacing_md">12dp</dimen>
+    <dimen name="spacing_lg">16dp</dimen>
+    <dimen name="spacing_xl">20dp</dimen>
+    <dimen name="spacing_2xl">24dp</dimen>
+    <dimen name="spacing_3xl">32dp</dimen>
+    <dimen name="spacing_4xl">40dp</dimen>
+
+    <!-- Touch Targets (Mode: Operate constraint >= 48dp) -->
+    <dimen name="min_touch_target">48dp</dimen>
+    <dimen name="button_height">48dp</dimen>
+    <dimen name="input_height">48dp</dimen>
+
+    <!-- Corner Radii -->
+    <dimen name="radius_xs">8dp</dimen>
+    <dimen name="radius_sm">10dp</dimen>
+    <dimen name="radius_md">12dp</dimen>
+    <dimen name="radius_lg">16dp</dimen>
+    <dimen name="radius_xl">24dp</dimen>
+    <dimen name="radius_pill">999dp</dimen>
+
+    <!-- Elevations -->
+    <dimen name="elevation_none">0dp</dimen>
+    <dimen name="elevation_subtle">2dp</dimen>
+    <dimen name="elevation_card">3dp</dimen>
+    <dimen name="elevation_dialog">6dp</dimen>
+    <dimen name="elevation_app_bar">4dp</dimen>
+
+    <!-- Typography Scales (from DESIGN.md) -->
+    <dimen name="text_size_hero">24sp</dimen>
+    <dimen name="text_size_section">18sp</dimen>
+    <dimen name="text_size_card_heading">15sp</dimen>
+    <dimen name="text_size_body">14sp</dimen>
+    <dimen name="text_size_caption">12sp</dimen>
+    <dimen name="text_size_micro">11sp</dimen>
+
+    <!-- Component Specific Dimensions -->
+    <dimen name="badge_padding_horizontal">10dp</dimen>
+    <dimen name="badge_padding_vertical">4dp</dimen>
+    <dimen name="airport_badge_width">44dp</dimen>
+    <dimen name="airport_badge_height">28dp</dimen>
+    <dimen name="avatar_size_small">32dp</dimen>
+    <dimen name="avatar_size_medium">44dp</dimen>
+    <dimen name="avatar_size_large">56dp</dimen>
+    <dimen name="card_stroke_width">1dp</dimen>
+    <dimen name="progress_bar_height">8dp</dimen>
+</resources>

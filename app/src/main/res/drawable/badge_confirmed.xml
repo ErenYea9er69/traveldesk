@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/badge_confirmed_bg" />
+    <corners android:radius="@dimen/radius_pill" />
+    <padding
+        android:left="@dimen/badge_padding_horizontal"
+        android:top="@dimen/badge_padding_vertical"
+        android:right="@dimen/badge_padding_horizontal"
+        android:bottom="@dimen/badge_padding_vertical" />
+</shape>
