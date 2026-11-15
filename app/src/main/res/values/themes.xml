@@ -155,6 +155,15 @@
         <item name="android:minHeight">@dimen/input_height</item>
     </style>
 
+    <!-- Outlined TextInputLayout (Dark Navy Variant) -->
+    <style name="Widget.TravelDesk.TextInputLayout.Dark" parent="Widget.TravelDesk.TextInputLayout">
+        <item name="boxBackgroundColor">@color/dark_surface_card</item>
+        <item name="boxStrokeColor">@color/text_input_box_stroke_dark</item>
+        <item name="hintTextColor">@color/primary</item>
+        <item name="android:textColorHint">@color/text_muted_light</item>
+        <item name="endIconTint">@color/text_muted_light</item>
+    </style>
+
     <!-- MaterialCardView (Standard White Card) -->
     <style name="Widget.TravelDesk.CardView" parent="Widget.Material3.CardView.Elevated">
         <item name="cardCornerRadius">@dimen/radius_lg</item>

@@ -46,6 +46,12 @@
     <string name="auth_error_invalid_email">Please enter a valid email address.</string>
     <string name="auth_error_required_fields">Please fill in all required fields.</string>
     <string name="auth_error_generic">Authentication failed. Please try again.</string>
+    <string name="auth_reset_password_title">Reset password</string>
+    <string name="auth_reset_password_message">Enter your agent email to receive a password reset link.</string>
+    <string name="auth_reset_password_button">Send reset link</string>
+    <string name="auth_reset_password_success">Password reset email sent. Check your inbox.</string>
+    <string name="auth_new_agent_footer">New agent? <font color="#FFFFFF"><b>Create an account</b></font></string>
+    <string name="auth_already_registered_footer">Already registered? <font color="#FFFFFF"><b>Log in</b></font></string>
 
     <!-- Dashboard -->
     <string name="dashboard_hello">Hello, %1$s</string>
