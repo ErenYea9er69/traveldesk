@@ -35,5 +35,5 @@
 - [x] Task 13: Client Management UI (`ClientListActivity` & `AddEditClientActivity`) (commits 14022ed..4bbbb45, review clean)
 - [x] Task 14: Client Details File (`ClientDetailsActivity`) (commits 516892f..e9148d4, review clean)
 - [x] Task 15: Trip & Payment Management Screen (`TripPaymentActivity`) (commits e9148d4..a18b6e8, review clean)
-- [ ] Task 16: AI Destination Assistant Screen (`AIAssistantActivity`) (IN PROGRESS)
-- [ ] Task 17: End-to-End System Testing & UI Audit (GATED)
+- [x] Task 16: AI Destination Assistant Screen (`AIAssistantActivity`) (commits 142a6d1..6583515, review clean)
+- [ ] Task 17: End-to-End System Testing & UI Audit (IN PROGRESS)
