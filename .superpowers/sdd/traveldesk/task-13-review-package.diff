@@ -1,0 +1,2368 @@
+=== GIT LOG ===
+4bbbb45 feat: implement ClientListActivity, AddEditClientActivity, ViewModels, and search filtering
+
+
+=== STAT SUMMARY ===
+ app/src/main/AndroidManifest.xml                   |   5 +-
+ .../app/ui/client/AddEditClientActivity.java       | 173 ++++++++-
+ .../app/ui/client/AddEditClientUiState.java        | 107 ++++++
+ .../app/ui/client/AddEditClientViewModel.java      | 189 ++++++++++
+ .../traveldesk/app/ui/client/ClientAdapter.java    | 148 ++++++++
+ .../app/ui/client/ClientDetailsActivity.java       |  19 +
+ .../app/ui/client/ClientListActivity.java          | 130 ++++++-
+ .../app/ui/client/ClientListUiState.java           | 135 +++++++
+ .../app/ui/client/ClientListViewModel.java         | 197 ++++++++++
+ app/src/main/res/drawable/ic_add.xml               |  13 +
+ app/src/main/res/drawable/ic_check.xml             |  13 +
+ app/src/main/res/drawable/ic_search.xml            |  13 +
+ .../main/res/layout/activity_add_edit_client.xml   | 270 ++++++++++++++
+ app/src/main/res/layout/activity_client_list.xml   | 226 ++++++++++++
+ app/src/main/res/layout/activity_dashboard.xml     |   1 -
+ app/src/main/res/layout/banner_error.xml           |  33 ++
+ app/src/main/res/layout/item_client.xml            |  82 +++++
+ .../app/ui/client/ClientViewModelsTest.java        | 407 +++++++++++++++++++++
+ 18 files changed, 2155 insertions(+), 6 deletions(-)
+
+
+=== FULL DIFF ===
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 13c970b..e85f87a 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -24,27 +24,30 @@
+         <!-- Registration Flow -->
+         <activity
+             android:name=".ui.auth.RegisterActivity"
+             android:exported="false" />
+ 
+         <!-- Dashboard Activity -->
+         <activity
+             android:name=".ui.dashboard.DashboardActivity"
+             android:exported="false" />
+ 
+-        <!-- Client Directory & Form Flow (DSH-04) -->
++        <!-- Client Directory & Form Flow (DSH-04, CLI-01 to CLI-07) -->
+         <activity
+             android:name=".ui.client.ClientListActivity"
+             android:exported="false" />
+         <activity
+             android:name=".ui.client.AddEditClientActivity"
+             android:exported="false" />
++        <activity
++            android:name=".ui.client.ClientDetailsActivity"
++            android:exported="false" />
+ 
+         <!-- Trip & Payment Flow -->
+         <activity
+             android:name=".ui.trip.TripPaymentActivity"
+             android:exported="false" />
+ 
+         <activity
+             android:name=".MainActivity"
+             android:exported="false" />
+ 
+diff --git a/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientActivity.java b/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientActivity.java
+index fc1020e..9ac9af4 100644
+--- a/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientActivity.java
++++ b/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientActivity.java
+@@ -1,17 +1,186 @@
+ package com.traveldesk.app.ui.client;
+ 
+ import android.os.Bundle;
++import android.view.View;
++import android.widget.Toast;
++
+ import androidx.annotation.Nullable;
+ import androidx.appcompat.app.AppCompatActivity;
++import androidx.lifecycle.ViewModelProvider;
++
++import com.traveldesk.app.R;
++import com.traveldesk.app.databinding.ActivityAddEditClientBinding;
++import com.traveldesk.app.domain.model.Client;
++
++import java.util.ArrayList;
++import java.util.List;
+ 
+ /**
+- * Activity stub for Add / Edit Client Form (DSH-04, CLI-02, CLI-03).
+- * Full implementation provided in Task 13.
++ * Activity for Adding and Editing Clients (CLI-01, CLI-02, CLI-03, CLI-04).
++ * Supports pre-populating fields in edit mode and validation banner feedback.
+  */
+ public class AddEditClientActivity extends AppCompatActivity {
+ 
++    public static final String EXTRA_CLIENT_ID = "extra_client_id";
++
++    private ActivityAddEditClientBinding binding;
++    private AddEditClientViewModel viewModel;
++    private boolean isClientPrepopulated = false;
++
+     @Override
+     protected void onCreate(@Nullable Bundle savedInstanceState) {
+         super.onCreate(savedInstanceState);
++        binding = ActivityAddEditClientBinding.inflate(getLayoutInflater());
++        setContentView(binding.getRoot());
++
++        viewModel = new ViewModelProvider(this).get(AddEditClientViewModel.class);
++
++        String clientId = getIntent().getStringExtra(EXTRA_CLIENT_ID);
++        viewModel.init(clientId);
++
++        setupViews();
++        observeViewModel();
++    }
++
++    private void setupViews() {
++        binding.btnBack.setOnClickListener(v -> finish());
++
++        binding.btnSaveClient.setOnClickListener(v -> onSaveClicked());
++
++        // Update title based on initial mode
++        if (viewModel.isEditMode()) {
++            binding.tvTitle.setText(R.string.client_edit_title);
++        } else {
++            binding.tvTitle.setText(R.string.client_add_title);
++        }
++    }
++
++    private void observeViewModel() {
++        viewModel.getUiState().observe(this, state -> {
++            if (state == null) {
++                return;
++            }
++
++            // Loading state
++            binding.progressBar.setVisibility(state.isLoading() ? View.VISIBLE : View.GONE);
++            binding.btnSaveClient.setEnabled(!state.isLoading());
++
++            // Update title
++            if (state.isEditMode()) {
++                binding.tvTitle.setText(R.string.client_edit_title);
++            } else {
++                binding.tvTitle.setText(R.string.client_add_title);
++            }
++
++            // Pre-populate fields on edit mode load
++            if (state.getLoadedClient() != null && !isClientPrepopulated) {
++                isClientPrepopulated = true;
++                populateClientData(state.getLoadedClient());
++            }
++
++            // Error display: error banner per DESIGN.md & CLI-01/03
++            if (state.getErrorMessage() != null && !state.getErrorMessage().isEmpty()) {
++                showErrorBanner(state.getErrorMessage());
++            } else {
++                hideErrorBanner();
++            }
++
++            // Saved state
++            if (state.isSaved()) {
++                String successMsg = state.isEditMode() ? "Client updated." : "Client created.";
++                Toast.makeText(this, successMsg, Toast.LENGTH_SHORT).show();
++                setResult(RESULT_OK);
++                finish();
++            }
++        });
++    }
++
++    private void populateClientData(Client client) {
++        if (client == null) {
++            return;
++        }
++
++        binding.etFullName.setText(client.getFullName());
++        binding.etPhone.setText(client.getPhone());
++        binding.etEmail.setText(client.getEmail());
++        binding.etCity.setText(client.getCity());
++        binding.etPassport.setText(client.getPassportNumber());
++
++        List<String> tastes = client.getTastes();
++        if (tastes != null) {
++            binding.chipBeach.setChecked(containsIgnoreCase(tastes, "beach"));
++            binding.chipCulture.setChecked(containsIgnoreCase(tastes, "culture"));
++            binding.chipAdventure.setChecked(containsIgnoreCase(tastes, "adventure"));
++            binding.chipNature.setChecked(containsIgnoreCase(tastes, "nature"));
++            binding.chipShopping.setChecked(containsIgnoreCase(tastes, "shopping"));
++            binding.chipRelaxation.setChecked(containsIgnoreCase(tastes, "relaxation"));
++        }
++    }
++
++    private void onSaveClicked() {
++        String fullName = binding.etFullName.getText() != null
++                ? binding.etFullName.getText().toString().trim() : "";
++        String phone = binding.etPhone.getText() != null
++                ? binding.etPhone.getText().toString().trim() : "";
++        String email = binding.etEmail.getText() != null
++                ? binding.etEmail.getText().toString().trim() : "";
++        String city = binding.etCity.getText() != null
++                ? binding.etCity.getText().toString().trim() : "";
++        String passport = binding.etPassport.getText() != null
++                ? binding.etPassport.getText().toString().trim() : "";
++
++        List<String> selectedTastes = new ArrayList<>();
++        if (binding.chipBeach.isChecked()) selectedTastes.add("beach");
++        if (binding.chipCulture.isChecked()) selectedTastes.add("culture");
++        if (binding.chipAdventure.isChecked()) selectedTastes.add("adventure");
++        if (binding.chipNature.isChecked()) selectedTastes.add("nature");
++        if (binding.chipShopping.isChecked()) selectedTastes.add("shopping");
++        if (binding.chipRelaxation.isChecked()) selectedTastes.add("relaxation");
++
++        viewModel.saveClient(fullName, phone, email, city, passport, selectedTastes);
++    }
++
++    private void showErrorBanner(String message) {
++        binding.layoutErrorBanner.getRoot().setVisibility(View.VISIBLE);
++        binding.layoutErrorBanner.tvErrorMessage.setText(message);
++
++        // Highlight matching input layout error if applicable
++        clearFieldErrors();
++        String lower = message.toLowerCase();
++        if (lower.contains("name")) {
++            binding.tilFullName.setError(message);
++        } else if (lower.contains("phone")) {
++            binding.tilPhone.setError(message);
++        } else if (lower.contains("email")) {
++            binding.tilEmail.setError(message);
++        } else if (lower.contains("passport")) {
++            binding.tilPassport.setError(message);
++        }
++
++        binding.scrollForm.smoothScrollTo(0, 0);
++    }
++
++    private void hideErrorBanner() {
++        binding.layoutErrorBanner.getRoot().setVisibility(View.GONE);
++        clearFieldErrors();
++    }
++
++    private void clearFieldErrors() {
++        binding.tilFullName.setError(null);
++        binding.tilPhone.setError(null);
++        binding.tilEmail.setError(null);
++        binding.tilPassport.setError(null);
++    }
++
++    private boolean containsIgnoreCase(List<String> list, String value) {
++        if (list == null || value == null) {
++            return false;
++        }
++        for (String item : list) {
++            if (value.equalsIgnoreCase(item)) {
++                return true;
++            }
++        }
++        return false;
+     }
+ }
+diff --git a/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientUiState.java b/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientUiState.java
+new file mode 100644
+index 0000000..a1b6e63
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientUiState.java
+@@ -0,0 +1,107 @@
++package com.traveldesk.app.ui.client;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import com.traveldesk.app.domain.model.Client;
++
++import java.io.Serializable;
++import java.util.Objects;
++
++/**
++ * Immutable UI state model for AddEditClientActivity (CLI-01 through CLI-04).
++ */
++public class AddEditClientUiState implements Serializable {
++
++    private final boolean isLoading;
++    private final boolean isSaved;
++    private final String errorMessage;
++    private final boolean isEditMode;
++    private final Client loadedClient;
++
++    public AddEditClientUiState(
++            boolean isLoading,
++            boolean isSaved,
++            @Nullable String errorMessage,
++            boolean isEditMode,
++            @Nullable Client loadedClient) {
++        this.isLoading = isLoading;
++        this.isSaved = isSaved;
++        this.errorMessage = errorMessage;
++        this.isEditMode = isEditMode;
++        this.loadedClient = loadedClient;
++    }
++
++    public static AddEditClientUiState initial(boolean isEditMode) {
++        return new AddEditClientUiState(false, false, null, isEditMode, null);
++    }
++
++    public static AddEditClientUiState loading(boolean isEditMode, @Nullable Client client) {
++        return new AddEditClientUiState(true, false, null, isEditMode, client);
++    }
++
++    public static AddEditClientUiState loaded(@NonNull Client client) {
++        return new AddEditClientUiState(false, false, null, true, client);
++    }
++
++    public static AddEditClientUiState saved() {
++        return new AddEditClientUiState(false, true, null, false, null);
++    }
++
++    public static AddEditClientUiState error(
++            @NonNull String errorMessage,
++            boolean isEditMode,
++            @Nullable Client client) {
++        return new AddEditClientUiState(false, false, errorMessage, isEditMode, client);
++    }
++
++    public boolean isLoading() {
++        return isLoading;
++    }
++
++    public boolean isSaved() {
++        return isSaved;
++    }
++
++    @Nullable
++    public String getErrorMessage() {
++        return errorMessage;
++    }
++
++    public boolean isEditMode() {
++        return isEditMode;
++    }
++
++    @Nullable
++    public Client getLoadedClient() {
++        return loadedClient;
++    }
++
++    @Override
++    public boolean equals(Object o) {
++        if (this == o) return true;
++        if (o == null || getClass() != o.getClass()) return false;
++        AddEditClientUiState that = (AddEditClientUiState) o;
++        return isLoading == that.isLoading &&
++                isSaved == that.isSaved &&
++                isEditMode == that.isEditMode &&
++                Objects.equals(errorMessage, that.errorMessage) &&
++                Objects.equals(loadedClient, that.loadedClient);
++    }
++
++    @Override
++    public int hashCode() {
++        return Objects.hash(isLoading, isSaved, errorMessage, isEditMode, loadedClient);
++    }
++
++    @Override
++    public String toString() {
++        return "AddEditClientUiState{" +
++                "isLoading=" + isLoading +
++                ", isSaved=" + isSaved +
++                ", errorMessage='" + errorMessage + '\'' +
++                ", isEditMode=" + isEditMode +
++                ", loadedClient=" + (loadedClient != null ? loadedClient.getFullName() : "null") +
++                '}';
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientViewModel.java b/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientViewModel.java
+new file mode 100644
+index 0000000..fa21420
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/client/AddEditClientViewModel.java
+@@ -0,0 +1,189 @@
++package com.traveldesk.app.ui.client;
++
++import android.os.Looper;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.lifecycle.LiveData;
++import androidx.lifecycle.MutableLiveData;
++import androidx.lifecycle.ViewModel;
++
++import com.google.android.gms.tasks.Task;
++import com.traveldesk.app.data.repository.ClientRepository;
++import com.traveldesk.app.data.repository.ClientRepositoryImpl;
++import com.traveldesk.app.data.repository.ClientValidator;
++import com.traveldesk.app.domain.model.Client;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Objects;
++
++/**
++ * ViewModel managing client creation and updating, input validation,
++ * and state management (CLI-01, CLI-02, CLI-03, CLI-04).
++ */
++public class AddEditClientViewModel extends ViewModel {
++
++    private final ClientRepository clientRepository;
++    private final MutableLiveData<AddEditClientUiState> uiState;
++
++    private String clientId;
++    private Client existingClient;
++
++    /**
++     * Default constructor for Android runtime.
++     */
++    public AddEditClientViewModel() {
++        this(new ClientRepositoryImpl());
++    }
++
++    /**
++     * Dependency injection constructor for unit testing.
++     *
++     * @param clientRepository Repository managing client persistence.
++     */
++    public AddEditClientViewModel(@NonNull ClientRepository clientRepository) {
++        this.clientRepository = Objects.requireNonNull(clientRepository, "clientRepository cannot be null");
++        this.uiState = new MutableLiveData<>(AddEditClientUiState.initial(false));
++    }
++
++    /**
++     * LiveData stream observing Add/Edit UI state.
++     */
++    @NonNull
++    public LiveData<AddEditClientUiState> getUiState() {
++        return uiState;
++    }
++
++    /**
++     * Returns true if currently operating in edit mode.
++     */
++    public boolean isEditMode() {
++        return clientId != null && !clientId.trim().isEmpty();
++    }
++
++    @Nullable
++    public String getClientId() {
++        return clientId;
++    }
++
++    @Nullable
++    public Client getExistingClient() {
++        return existingClient;
++    }
++
++    /**
++     * Initializes the ViewModel with an optional client ID.
++     * If clientId is provided, loads the existing client for editing (CLI-04).
++     *
++     * @param id Document ID of existing client, or null/empty for new client.
++     */
++    public void init(@Nullable String id) {
++        if (id != null && !id.trim().isEmpty()) {
++            this.clientId = id.trim();
++            updateState(AddEditClientUiState.loading(true, existingClient));
++
++            Task<Client> task = clientRepository.getClientById(this.clientId);
++            if (task == null) {
++                updateState(AddEditClientUiState.error("Failed to load client: task is null.", true, null));
++                return;
++            }
++
++            task.addOnSuccessListener(client -> {
++                if (client != null) {
++                    this.existingClient = client;
++                    updateState(AddEditClientUiState.loaded(client));
++                } else {
++                    updateState(AddEditClientUiState.error("Client not found.", true, null));
++                }
++            }).addOnFailureListener(e -> {
++                String errorMsg = e != null && e.getMessage() != null
++                        ? e.getMessage()
++                        : "Failed to load client.";
++                updateState(AddEditClientUiState.error(errorMsg, true, null));
++            });
++        } else {
++            this.clientId = null;
++            this.existingClient = null;
++            updateState(AddEditClientUiState.initial(false));
++        }
++    }
++
++    /**
++     * Validates input fields and saves or updates the client document.
++     * Enforces CLI-01, CLI-02, CLI-03, and CLI-04 rules.
++     *
++     * @param fullName Full name of client (required).
++     * @param phone Phone number (required).
++     * @param email Optional email address.
++     * @param city Optional city name.
++     * @param passportNumber Optional passport number.
++     * @param tastes Selected travel taste tags.
++     */
++    public void saveClient(
++            @Nullable String fullName,
++            @Nullable String phone,
++            @Nullable String email,
++            @Nullable String city,
++            @Nullable String passportNumber,
++            @Nullable List<String> tastes) {
++
++        Client client = existingClient != null ? existingClient : new Client();
++        if (isEditMode()) {
++            client.setId(clientId);
++        }
++
++        client.setFullName(fullName != null ? fullName.trim() : null);
++        client.setPhone(phone != null ? phone.trim() : null);
++        client.setEmail(email != null && !email.trim().isEmpty() ? email.trim() : null);
++        client.setCity(city != null && !city.trim().isEmpty() ? city.trim() : null);
++        client.setPassportNumber(passportNumber != null && !passportNumber.trim().isEmpty() ? passportNumber.trim() : null);
++        client.setTastes(tastes != null ? new ArrayList<>(tastes) : new ArrayList<>());
++
++        // Validation against ClientValidator (CLI-01, CLI-02, CLI-03)
++        String validationError = ClientValidator.validateClient(client);
++        if (validationError != null) {
++            updateState(AddEditClientUiState.error(validationError, isEditMode(), existingClient));
++            return;
++        }
++
++        updateState(AddEditClientUiState.loading(isEditMode(), existingClient));
++
++        if (isEditMode()) {
++            Task<Void> updateTask = clientRepository.updateClient(client);
++            if (updateTask == null) {
++                updateState(AddEditClientUiState.error("Failed to update client: task is null.", true, existingClient));
++                return;
++            }
++            updateTask.addOnSuccessListener(unused -> updateState(AddEditClientUiState.saved()))
++                    .addOnFailureListener(e -> {
++                        String msg = e != null && e.getMessage() != null ? e.getMessage() : "Failed to update client.";
++                        updateState(AddEditClientUiState.error(msg, true, existingClient));
++                    });
++        } else {
++            Task<String> saveTask = clientRepository.saveClient(client);
++            if (saveTask == null) {
++                updateState(AddEditClientUiState.error("Failed to save client: task is null.", false, null));
++                return;
++            }
++            saveTask.addOnSuccessListener(newId -> updateState(AddEditClientUiState.saved()))
++                    .addOnFailureListener(e -> {
++                        String msg = e != null && e.getMessage() != null ? e.getMessage() : "Failed to save client.";
++                        updateState(AddEditClientUiState.error(msg, false, null));
++                    });
++        }
++    }
++
++    private void updateState(AddEditClientUiState state) {
++        try {
++            if (Looper.myLooper() == Looper.getMainLooper()) {
++                uiState.setValue(state);
++            } else {
++                uiState.postValue(state);
++            }
++        } catch (RuntimeException e) {
++            // JVM unit tests where Looper is not mocked
++            uiState.setValue(state);
++        }
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/client/ClientAdapter.java b/app/src/main/java/com/traveldesk/app/ui/client/ClientAdapter.java
+new file mode 100644
+index 0000000..821b6f6
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/client/ClientAdapter.java
+@@ -0,0 +1,148 @@
++package com.traveldesk.app.ui.client;
++
++import android.content.Context;
++import android.view.LayoutInflater;
++import android.view.ViewGroup;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.recyclerview.widget.DiffUtil;
++import androidx.recyclerview.widget.ListAdapter;
++import androidx.recyclerview.widget.RecyclerView;
++
++import com.traveldesk.app.R;
++import com.traveldesk.app.databinding.ItemClientBinding;
++import com.traveldesk.app.domain.model.Client;
++import com.traveldesk.app.domain.model.ClientWithStats;
++
++import java.util.Locale;
++import java.util.Objects;
++
++/**
++ * RecyclerView adapter for displaying client directory cards (CLI-06, CLI-07, T-06).
++ */
++public class ClientAdapter extends ListAdapter<ClientWithStats, ClientAdapter.ClientViewHolder> {
++
++    public interface OnClientClickListener {
++        void onClientClick(@NonNull ClientWithStats clientWithStats);
++    }
++
++    private final OnClientClickListener listener;
++
++    private static final DiffUtil.ItemCallback<ClientWithStats> DIFF_CALLBACK =
++            new DiffUtil.ItemCallback<ClientWithStats>() {
++                @Override
++                public boolean areItemsTheSame(@NonNull ClientWithStats oldItem, @NonNull ClientWithStats newItem) {
++                    if (oldItem.getClient() == null || newItem.getClient() == null) {
++                        return false;
++                    }
++                    String oldId = oldItem.getClient().getId();
++                    String newId = newItem.getClient().getId();
++                    if (oldId != null && newId != null) {
++                        return oldId.equals(newId);
++                    }
++                    return Objects.equals(oldItem.getClient().getPhone(), newItem.getClient().getPhone());
++                }
++
++                @Override
++                public boolean areContentsTheSame(@NonNull ClientWithStats oldItem, @NonNull ClientWithStats newItem) {
++                    return Objects.equals(oldItem, newItem);
++                }
++            };
++
++    public ClientAdapter(@Nullable OnClientClickListener listener) {
++        super(DIFF_CALLBACK);
++        this.listener = listener;
++    }
++
++    @NonNull
++    @Override
++    public ClientViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
++        ItemClientBinding binding = ItemClientBinding.inflate(
++                LayoutInflater.from(parent.getContext()), parent, false);
++        return new ClientViewHolder(binding, listener);
++    }
++
++    @Override
++    public void onBindViewHolder(@NonNull ClientViewHolder holder, int position) {
++        holder.bind(getItem(position));
++    }
++
++    public static class ClientViewHolder extends RecyclerView.ViewHolder {
++
++        private final ItemClientBinding binding;
++        private final OnClientClickListener listener;
++
++        public ClientViewHolder(@NonNull ItemClientBinding binding, @Nullable OnClientClickListener listener) {
++            super(binding.getRoot());
++            this.binding = binding;
++            this.listener = listener;
++        }
++
++        public void bind(@NonNull ClientWithStats item) {
++            Client client = item.getClient();
++            Context context = itemView.getContext();
++
++            String name = (client != null && client.getFullName() != null) ? client.getFullName().trim() : "";
++            binding.tvClientName.setText(name);
++
++            // Circular Initials Avatar (e.g. "SB" for Salma Ben Ali)
++            String initials = getInitials(name);
++            binding.tvAvatarInitials.setText(initials);
++
++            // Subtitle: Phone · City (e.g. "98456123 · Tunis")
++            String phone = (client != null && client.getPhone() != null) ? client.getPhone().trim() : "";
++            String city = (client != null && client.getCity() != null) ? client.getCity().trim() : "";
++
++            StringBuilder subtitle = new StringBuilder();
++            if (!phone.isEmpty()) {
++                subtitle.append(phone);
++            }
++            if (!city.isEmpty()) {
++                if (subtitle.length() > 0) {
++                    subtitle.append(" · ");
++                }
++                subtitle.append(city);
++            }
++            binding.tvClientSubtitle.setText(subtitle.toString());
++
++            // Trip count badge: "1 trip" or "2 trips"
++            int tripCount = item.getTripCount();
++            String tripsBadge;
++            if (tripCount == 1) {
++                tripsBadge = context.getString(R.string.client_trips_count_single);
++            } else {
++                tripsBadge = context.getString(R.string.client_trips_count_multiple, tripCount);
++            }
++            binding.tvTripCountBadge.setText(tripsBadge);
++
++            // Click listener
++            binding.getRoot().setOnClickListener(v -> {
++                if (listener != null) {
++                    listener.onClientClick(item);
++                }
++            });
++        }
++
++        /**
++         * Computes 1-2 letter uppercase initials from a client's full name.
++         */
++        @NonNull
++        public static String getInitials(@Nullable String fullName) {
++            if (fullName == null || fullName.trim().isEmpty()) {
++                return "?";
++            }
++            String[] parts = fullName.trim().split("\\s+");
++            if (parts.length >= 2) {
++                String first = parts[0].isEmpty() ? "" : parts[0].substring(0, 1);
++                String second = parts[1].isEmpty() ? "" : parts[1].substring(0, 1);
++                return (first + second).toUpperCase(Locale.ROOT);
++            } else {
++                String single = parts[0];
++                return single.length() >= 2
++                        ? single.substring(0, 2).toUpperCase(Locale.ROOT)
++                        : single.toUpperCase(Locale.ROOT);
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/client/ClientDetailsActivity.java b/app/src/main/java/com/traveldesk/app/ui/client/ClientDetailsActivity.java
+new file mode 100644
+index 0000000..89703ec
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/client/ClientDetailsActivity.java
+@@ -0,0 +1,19 @@
++package com.traveldesk.app.ui.client;
++
++import android.os.Bundle;
++import androidx.annotation.Nullable;
++import androidx.appcompat.app.AppCompatActivity;
++
++/**
++ * Activity stub for Client Details / Client File screen (CLI-08, CLI-09).
++ * Full implementation provided in Task 14.
++ */
++public class ClientDetailsActivity extends AppCompatActivity {
++
++    public static final String EXTRA_CLIENT_ID = "extra_client_id";
++
++    @Override
++    protected void onCreate(@Nullable Bundle savedInstanceState) {
++        super.onCreate(savedInstanceState);
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/client/ClientListActivity.java b/app/src/main/java/com/traveldesk/app/ui/client/ClientListActivity.java
+index a243d1e..ccd6062 100644
+--- a/app/src/main/java/com/traveldesk/app/ui/client/ClientListActivity.java
++++ b/app/src/main/java/com/traveldesk/app/ui/client/ClientListActivity.java
+@@ -1,17 +1,143 @@
+ package com.traveldesk.app.ui.client;
+ 
++import android.content.Intent;
+ import android.os.Bundle;
++import android.text.Editable;
++import android.text.TextWatcher;
++import android.view.View;
++import android.widget.Toast;
++
+ import androidx.annotation.Nullable;
+ import androidx.appcompat.app.AppCompatActivity;
++import androidx.lifecycle.ViewModelProvider;
++import androidx.recyclerview.widget.LinearLayoutManager;
++
++import com.traveldesk.app.R;
++import com.traveldesk.app.databinding.ActivityClientListBinding;
++import com.traveldesk.app.domain.model.ClientWithStats;
+ 
+ /**
+- * Activity stub for Client Directory / List (DSH-04, CLI-01).
+- * Full implementation provided in Task 13.
++ * Activity for Client Directory and real-time search filtering (CLI-06, CLI-07, T-06).
+  */
+ public class ClientListActivity extends AppCompatActivity {
+ 
++    private ActivityClientListBinding binding;
++    private ClientListViewModel viewModel;
++    private ClientAdapter adapter;
++
+     @Override
+     protected void onCreate(@Nullable Bundle savedInstanceState) {
+         super.onCreate(savedInstanceState);
++        binding = ActivityClientListBinding.inflate(getLayoutInflater());
++        setContentView(binding.getRoot());
++
++        viewModel = new ViewModelProvider(this).get(ClientListViewModel.class);
++
++        setupViews();
++        setupSearch();
++        observeViewModel();
++    }
++
++    @Override
++    protected void onResume() {
++        super.onResume();
++        // Auto-refresh on return (CLI-06)
++        viewModel.loadClients();
++    }
++
++    private void setupViews() {
++        // Back navigation
++        binding.btnBack.setOnClickListener(v -> finish());
++
++        // Add client action triggers
++        binding.btnTopAddClient.setOnClickListener(v -> openAddClient());
++        binding.fabAddClient.setOnClickListener(v -> openAddClient());
++
++        // Setup RecyclerView
++        adapter = new ClientAdapter(this::onClientClicked);
++        binding.rvClients.setLayoutManager(new LinearLayoutManager(this));
++        binding.rvClients.setAdapter(adapter);
++    }
++
++    private void setupSearch() {
++        binding.etSearch.addTextChangedListener(new TextWatcher() {
++            @Override
++            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
++                // No-op
++            }
++
++            @Override
++            public void onTextChanged(CharSequence s, int start, int before, int count) {
++                String query = s != null ? s.toString() : "";
++                binding.btnClearSearch.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
++                viewModel.setSearchQuery(query);
++            }
++
++            @Override
++            public void afterTextChanged(Editable s) {
++                // No-op
++            }
++        });
++
++        binding.btnClearSearch.setOnClickListener(v -> {
++            binding.etSearch.setText("");
++            binding.etSearch.clearFocus();
++        });
++    }
++
++    private void observeViewModel() {
++        viewModel.getUiState().observe(this, state -> {
++            if (state == null) {
++                return;
++            }
++
++            // Loading indicator
++            binding.progressBar.setVisibility(state.isLoading() ? View.VISIBLE : View.GONE);
++
++            // Subtitle count format: "%1$d clients, sorted by name"
++            int totalCount = state.getClientCount();
++            binding.tvClientListSubtitle.setText(
++                    getString(R.string.client_list_count_format, totalCount));
++
++            // Submit filtered list to adapter
++            adapter.submitList(state.getFilteredClients());
++
++            // Handle empty state vs content visibility
++            if (state.isEmpty() && !state.isLoading()) {
++                binding.rvClients.setVisibility(View.GONE);
++                binding.layoutEmptyState.setVisibility(View.VISIBLE);
++
++                if (state.getSearchQuery().isEmpty()) {
++                    binding.tvEmptyTitle.setText("No clients yet");
++                    binding.tvEmptyMessage.setText("Tap '+ Add client' to add your first client.");
++                } else {
++                    binding.tvEmptyTitle.setText("No matching clients");
++                    binding.tvEmptyMessage.setText(
++                            "No clients found matching \"" + state.getSearchQuery() + "\"");
++                }
++            } else {
++                binding.rvClients.setVisibility(View.VISIBLE);
++                binding.layoutEmptyState.setVisibility(View.GONE);
++            }
++
++            // Error display
++            if (state.getErrorMessage() != null && !state.getErrorMessage().isEmpty()) {
++                Toast.makeText(this, state.getErrorMessage(), Toast.LENGTH_SHORT).show();
++            }
++        });
++    }
++
++    private void onClientClicked(ClientWithStats clientWithStats) {
++        if (clientWithStats != null && clientWithStats.getClient() != null) {
++            String clientId = clientWithStats.getClient().getId();
++            Intent intent = new Intent(this, ClientDetailsActivity.class);
++            intent.putExtra(ClientDetailsActivity.EXTRA_CLIENT_ID, clientId);
++            startActivity(intent);
++        }
++    }
++
++    private void openAddClient() {
++        Intent intent = new Intent(this, AddEditClientActivity.class);
++        startActivity(intent);
+     }
+ }
+diff --git a/app/src/main/java/com/traveldesk/app/ui/client/ClientListUiState.java b/app/src/main/java/com/traveldesk/app/ui/client/ClientListUiState.java
+new file mode 100644
+index 0000000..1893fbf
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/client/ClientListUiState.java
+@@ -0,0 +1,135 @@
++package com.traveldesk.app.ui.client;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import com.traveldesk.app.domain.model.ClientWithStats;
++
++import java.io.Serializable;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++import java.util.Objects;
++
++/**
++ * Immutable UI state model for ClientListActivity (CLI-06, CLI-07, T-06).
++ */
++public class ClientListUiState implements Serializable {
++
++    private final List<ClientWithStats> clients;
++    private final List<ClientWithStats> filteredClients;
++    private final String searchQuery;
++    private final boolean isLoading;
++    private final String errorMessage;
++
++    public ClientListUiState(
++            @Nullable List<ClientWithStats> clients,
++            @Nullable List<ClientWithStats> filteredClients,
++            @Nullable String searchQuery,
++            boolean isLoading,
++            @Nullable String errorMessage) {
++        this.clients = clients != null ? Collections.unmodifiableList(new ArrayList<>(clients)) : Collections.emptyList();
++        this.filteredClients = filteredClients != null ? Collections.unmodifiableList(new ArrayList<>(filteredClients)) : Collections.emptyList();
++        this.searchQuery = searchQuery != null ? searchQuery : "";
++        this.isLoading = isLoading;
++        this.errorMessage = errorMessage;
++    }
++
++    public static ClientListUiState initial() {
++        return new ClientListUiState(Collections.emptyList(), Collections.emptyList(), "", false, null);
++    }
++
++    public static ClientListUiState loading() {
++        return new ClientListUiState(Collections.emptyList(), Collections.emptyList(), "", true, null);
++    }
++
++    public static ClientListUiState loadingWithExisting(
++            @Nullable List<ClientWithStats> clients,
++            @Nullable List<ClientWithStats> filteredClients,
++            @Nullable String searchQuery) {
++        return new ClientListUiState(clients, filteredClients, searchQuery, true, null);
++    }
++
++    public static ClientListUiState success(
++            @NonNull List<ClientWithStats> clients,
++            @NonNull List<ClientWithStats> filteredClients,
++            @Nullable String searchQuery) {
++        return new ClientListUiState(clients, filteredClients, searchQuery, false, null);
++    }
++
++    public static ClientListUiState error(@NonNull String errorMessage) {
++        return new ClientListUiState(Collections.emptyList(), Collections.emptyList(), "", false, errorMessage);
++    }
++
++    public static ClientListUiState errorWithExisting(
++            @NonNull String errorMessage,
++            @Nullable List<ClientWithStats> clients,
++            @Nullable List<ClientWithStats> filteredClients,
++            @Nullable String searchQuery) {
++        return new ClientListUiState(clients, filteredClients, searchQuery, false, errorMessage);
++    }
++
++    @NonNull
++    public List<ClientWithStats> getClients() {
++        return clients;
++    }
++
++    @NonNull
++    public List<ClientWithStats> getFilteredClients() {
++        return filteredClients;
++    }
++
++    @NonNull
++    public String getSearchQuery() {
++        return searchQuery;
++    }
++
++    public boolean isLoading() {
++        return isLoading;
++    }
++
++    @Nullable
++    public String getErrorMessage() {
++        return errorMessage;
++    }
++
++    public int getClientCount() {
++        return clients.size();
++    }
++
++    public int getFilteredCount() {
++        return filteredClients.size();
++    }
++
++    public boolean isEmpty() {
++        return filteredClients.isEmpty();
++    }
++
++    @Override
++    public boolean equals(Object o) {
++        if (this == o) return true;
++        if (o == null || getClass() != o.getClass()) return false;
++        ClientListUiState that = (ClientListUiState) o;
++        return isLoading == that.isLoading &&
++                Objects.equals(clients, that.clients) &&
++                Objects.equals(filteredClients, that.filteredClients) &&
++                Objects.equals(searchQuery, that.searchQuery) &&
++                Objects.equals(errorMessage, that.errorMessage);
++    }
++
++    @Override
++    public int hashCode() {
++        return Objects.hash(clients, filteredClients, searchQuery, isLoading, errorMessage);
++    }
++
++    @Override
++    public String toString() {
++        return "ClientListUiState{" +
++                "clientsCount=" + clients.size() +
++                ", filteredCount=" + filteredClients.size() +
++                ", searchQuery='" + searchQuery + '\'' +
++                ", isLoading=" + isLoading +
++                ", errorMessage='" + errorMessage + '\'' +
++                '}';
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/client/ClientListViewModel.java b/app/src/main/java/com/traveldesk/app/ui/client/ClientListViewModel.java
+new file mode 100644
+index 0000000..bca1d10
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/client/ClientListViewModel.java
+@@ -0,0 +1,197 @@
++package com.traveldesk.app.ui.client;
++
++import android.os.Looper;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.lifecycle.LiveData;
++import androidx.lifecycle.MutableLiveData;
++import androidx.lifecycle.ViewModel;
++
++import com.google.android.gms.tasks.Task;
++import com.traveldesk.app.data.repository.ClientRepository;
++import com.traveldesk.app.data.repository.ClientRepositoryImpl;
++import com.traveldesk.app.domain.model.Client;
++import com.traveldesk.app.domain.model.ClientWithStats;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Locale;
++import java.util.Objects;
++
++/**
++ * ViewModel managing client directory data fetching, real-time search filtering,
++ * and UI state management (CLI-06, CLI-07, T-06).
++ */
++public class ClientListViewModel extends ViewModel {
++
++    private final ClientRepository clientRepository;
++    private final MutableLiveData<ClientListUiState> uiState;
++
++    private List<ClientWithStats> cachedClients = new ArrayList<>();
++    private String currentSearchQuery = "";
++
++    /**
++     * Default constructor for Android runtime.
++     */
++    public ClientListViewModel() {
++        this(new ClientRepositoryImpl());
++    }
++
++    /**
++     * Dependency injection constructor for unit testing.
++     *
++     * @param clientRepository Repository managing client persistence and stats.
++     */
++    public ClientListViewModel(@NonNull ClientRepository clientRepository) {
++        this.clientRepository = Objects.requireNonNull(clientRepository, "clientRepository cannot be null");
++        this.uiState = new MutableLiveData<>(ClientListUiState.initial());
++    }
++
++    /**
++     * LiveData stream exposing immutable UI state.
++     */
++    @NonNull
++    public LiveData<ClientListUiState> getUiState() {
++        return uiState;
++    }
++
++    /**
++     * Returns the current search query string.
++     */
++    @NonNull
++    public String getCurrentSearchQuery() {
++        return currentSearchQuery;
++    }
++
++    /**
++     * Loads clients and associated trip statistics from repository (CLI-06).
++     * Automatically applies any existing search query filter.
++     */
++    public void loadClients() {
++        ClientListUiState currentState = uiState.getValue();
++        if (currentState != null && !currentState.getClients().isEmpty()) {
++            updateState(ClientListUiState.loadingWithExisting(
++                    currentState.getClients(),
++                    currentState.getFilteredClients(),
++                    currentSearchQuery));
++        } else {
++            updateState(ClientListUiState.loading());
++        }
++
++        Task<List<ClientWithStats>> task = clientRepository.getClientsWithStats();
++        if (task == null) {
++            updateState(ClientListUiState.error("Failed to load clients: repository task is null."));
++            return;
++        }
++
++        task.addOnSuccessListener(clientsWithStats -> {
++            List<ClientWithStats> sortedList = new ArrayList<>();
++            if (clientsWithStats != null) {
++                sortedList.addAll(clientsWithStats);
++            }
++
++            // Ensure ascending sort by fullName (CLI-06)
++            Collections.sort(sortedList, (a, b) -> {
++                String nameA = (a != null && a.getClient() != null && a.getClient().getFullName() != null)
++                        ? a.getClient().getFullName() : "";
++                String nameB = (b != null && b.getClient() != null && b.getClient().getFullName() != null)
++                        ? b.getClient().getFullName() : "";
++                return nameA.compareToIgnoreCase(nameB);
++            });
++
++            cachedClients = sortedList;
++            List<ClientWithStats> filtered = filterClientsWithStats(cachedClients, currentSearchQuery);
++            updateState(ClientListUiState.success(cachedClients, filtered, currentSearchQuery));
++        }).addOnFailureListener(e -> {
++            String errorMsg = e != null && e.getMessage() != null
++                    ? e.getMessage()
++                    : "Failed to load clients.";
++            updateState(ClientListUiState.errorWithExisting(errorMsg, cachedClients,
++                    filterClientsWithStats(cachedClients, currentSearchQuery), currentSearchQuery));
++        });
++    }
++
++    /**
++     * Updates the search filter in real-time as the user types (CLI-07, T-06).
++     * Filters by substring in client full name or phone number.
++     *
++     * @param query Search string entered by the user.
++     */
++    public void setSearchQuery(@Nullable String query) {
++        this.currentSearchQuery = query != null ? query : "";
++        List<ClientWithStats> filtered = filterClientsWithStats(cachedClients, currentSearchQuery);
++        updateState(ClientListUiState.success(cachedClients, filtered, currentSearchQuery));
++    }
++
++    /**
++     * Pure filtering logic matching substring in full name (case-insensitive)
++     * or phone number (ignoring spaces/formatting) per CLI-07 and T-06.
++     *
++     * @param clients Source list of ClientWithStats.
++     * @param query Search query string.
++     * @return Filtered list of matching ClientWithStats.
++     */
++    @NonNull
++    public static List<ClientWithStats> filterClientsWithStats(
++            @Nullable List<ClientWithStats> clients,
++            @Nullable String query) {
++        if (clients == null) {
++            return new ArrayList<>();
++        }
++        if (query == null || query.trim().isEmpty()) {
++            return new ArrayList<>(clients);
++        }
++
++        String trimmedQuery = query.trim();
++        String lowerQuery = trimmedQuery.toLowerCase(Locale.ROOT);
++        String sanitizedQueryPhone = sanitizePhone(trimmedQuery);
++
++        List<ClientWithStats> result = new ArrayList<>();
++        for (ClientWithStats cws : clients) {
++            if (cws == null || cws.getClient() == null) {
++                continue;
++            }
++            Client client = cws.getClient();
++
++            boolean matchName = client.getFullName() != null &&
++                    client.getFullName().toLowerCase(Locale.ROOT).contains(lowerQuery);
++
++            boolean matchPhone = false;
++            if (!sanitizedQueryPhone.isEmpty() && client.getPhone() != null) {
++                String clientPhoneSanitized = sanitizePhone(client.getPhone());
++                matchPhone = clientPhoneSanitized.contains(sanitizedQueryPhone);
++            }
++
++            if (matchName || matchPhone) {
++                result.add(cws);
++            }
++        }
++        return result;
++    }
++
++    /**
++     * Strips non-digit and non-plus characters to normalize phone comparisons.
++     */
++    private static String sanitizePhone(@Nullable String phone) {
++        if (phone == null) {
++            return "";
++        }
++        return phone.replaceAll("[^0-9+]", "");
++    }
++
++    private void updateState(ClientListUiState state) {
++        try {
++            if (Looper.myLooper() == Looper.getMainLooper()) {
++                uiState.setValue(state);
++            } else {
++                uiState.postValue(state);
++            }
++        } catch (RuntimeException e) {
++            // JVM unit tests where Looper is not mocked
++            uiState.setValue(state);
++        }
++    }
++}
+diff --git a/app/src/main/res/drawable/ic_add.xml b/app/src/main/res/drawable/ic_add.xml
+new file mode 100644
+index 0000000..f92eaf4
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_add.xml
+@@ -0,0 +1,13 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="2"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M12,5v14M5,12h14" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_check.xml b/app/src/main/res/drawable/ic_check.xml
+new file mode 100644
+index 0000000..1a505c7
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_check.xml
+@@ -0,0 +1,13 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#00000000"
++        android:strokeColor="#3B5BFF"
++        android:strokeWidth="2"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M5,13l4,4L19,7" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_search.xml b/app/src/main/res/drawable/ic_search.xml
+new file mode 100644
+index 0000000..1b9428b
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_search.xml
+@@ -0,0 +1,13 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#00000000"
++        android:strokeColor="#5A6478"
++        android:strokeWidth="2"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M11,11m-8,0a8,8 0 1,0 16,0a8,8 0 1,0 -16,0 M21,21l-4.35,-4.35" />
++</vector>
+diff --git a/app/src/main/res/layout/activity_add_edit_client.xml b/app/src/main/res/layout/activity_add_edit_client.xml
+new file mode 100644
+index 0000000..cf9ec0b
+--- /dev/null
++++ b/app/src/main/res/layout/activity_add_edit_client.xml
+@@ -0,0 +1,270 @@
++<?xml version="1.0" encoding="utf-8"?>
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:id="@+id/rootAddEditClient"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:background="@color/app_background"
++    android:orientation="vertical">
++
++    <!-- Top Dark Surface Header Container -->
++    <LinearLayout
++        android:id="@+id/layoutHeader"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:background="@drawable/card_background_dark"
++        android:gravity="center_vertical"
++        android:orientation="horizontal"
++        android:paddingStart="@dimen/spacing_lg"
++        android:paddingTop="@dimen/spacing_md"
++        android:paddingEnd="@dimen/spacing_lg"
++        android:paddingBottom="@dimen/spacing_md">
++
++        <ImageButton
++            android:id="@+id/btnBack"
++            android:layout_width="@dimen/min_touch_target"
++            android:layout_height="@dimen/min_touch_target"
++            android:layout_marginEnd="@dimen/spacing_md"
++            android:background="@drawable/bg_back_button"
++            android:contentDescription="@string/action_close"
++            android:src="@drawable/ic_arrow_back" />
++
++        <TextView
++            android:id="@+id/tvTitle"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:textColor="@color/text_white"
++            android:textSize="@dimen/text_size_section"
++            android:textStyle="bold"
++            tools:text="Add client" />
++
++        <ProgressBar
++            android:id="@+id/progressBar"
++            android:layout_width="24dp"
++            android:layout_height="24dp"
++            android:indeterminateTint="@color/text_white"
++            android:visibility="gone" />
++    </LinearLayout>
++
++    <!-- Scrollable Form Body -->
++    <androidx.core.widget.NestedScrollView
++        android:id="@+id/scrollForm"
++        android:layout_width="match_parent"
++        android:layout_height="0dp"
++        android:layout_weight="1"
++        android:fillViewport="true">
++
++        <LinearLayout
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:orientation="vertical"
++            android:paddingStart="@dimen/spacing_lg"
++            android:paddingTop="@dimen/spacing_lg"
++            android:paddingEnd="@dimen/spacing_lg"
++            android:paddingBottom="@dimen/spacing_2xl">
++
++            <!-- Error Banner -->
++            <include
++                android:id="@+id/layoutErrorBanner"
++                layout="@layout/banner_error"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="@dimen/spacing_md" />
++
++            <!-- Full Name Input -->
++            <com.google.android.material.textfield.TextInputLayout
++                android:id="@+id/tilFullName"
++                style="@style/Widget.TravelDesk.TextInputLayout"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="@dimen/spacing_md"
++                android:hint="@string/client_full_name_label"
++                app:errorEnabled="true">
++
++                <com.google.android.material.textfield.TextInputEditText
++                    android:id="@+id/etFullName"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:imeOptions="actionNext"
++                    android:importantForAutofill="no"
++                    android:inputType="textPersonName|textCapWords"
++                    android:maxLines="1"
++                    android:textColor="@color/text_primary"
++                    android:textSize="@dimen/text_size_body" />
++            </com.google.android.material.textfield.TextInputLayout>
++
++            <!-- Phone Input -->
++            <com.google.android.material.textfield.TextInputLayout
++                android:id="@+id/tilPhone"
++                style="@style/Widget.TravelDesk.TextInputLayout"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="@dimen/spacing_md"
++                android:hint="@string/client_phone_label"
++                app:errorEnabled="true"
++                app:helperText="@string/client_phone_hint"
++                app:helperTextEnabled="true">
++
++                <com.google.android.material.textfield.TextInputEditText
++                    android:id="@+id/etPhone"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:imeOptions="actionNext"
++                    android:importantForAutofill="no"
++                    android:inputType="phone"
++                    android:maxLines="1"
++                    android:textColor="@color/text_primary"
++                    android:textSize="@dimen/text_size_body" />
++            </com.google.android.material.textfield.TextInputLayout>
++
++            <!-- Email Input -->
++            <com.google.android.material.textfield.TextInputLayout
++                android:id="@+id/tilEmail"
++                style="@style/Widget.TravelDesk.TextInputLayout"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="@dimen/spacing_md"
++                android:hint="@string/client_email_label"
++                app:errorEnabled="true">
++
++                <com.google.android.material.textfield.TextInputEditText
++                    android:id="@+id/etEmail"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:imeOptions="actionNext"
++                    android:importantForAutofill="no"
++                    android:inputType="textEmailAddress"
++                    android:maxLines="1"
++                    android:textColor="@color/text_primary"
++                    android:textSize="@dimen/text_size_body" />
++            </com.google.android.material.textfield.TextInputLayout>
++
++            <!-- City Input -->
++            <com.google.android.material.textfield.TextInputLayout
++                android:id="@+id/tilCity"
++                style="@style/Widget.TravelDesk.TextInputLayout"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="@dimen/spacing_md"
++                android:hint="@string/client_city_label"
++                app:errorEnabled="true">
++
++                <com.google.android.material.textfield.TextInputEditText
++                    android:id="@+id/etCity"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:imeOptions="actionNext"
++                    android:importantForAutofill="no"
++                    android:inputType="textCapWords"
++                    android:maxLines="1"
++                    android:textColor="@color/text_primary"
++                    android:textSize="@dimen/text_size_body" />
++            </com.google.android.material.textfield.TextInputLayout>
++
++            <!-- Passport Input -->
++            <com.google.android.material.textfield.TextInputLayout
++                android:id="@+id/tilPassport"
++                style="@style/Widget.TravelDesk.TextInputLayout"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="@dimen/spacing_lg"
++                android:hint="@string/client_passport_label"
++                app:errorEnabled="true">
++
++                <com.google.android.material.textfield.TextInputEditText
++                    android:id="@+id/etPassport"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:imeOptions="actionDone"
++                    android:importantForAutofill="no"
++                    android:inputType="textCapCharacters"
++                    android:maxLines="1"
++                    android:textColor="@color/text_primary"
++                    android:textSize="@dimen/text_size_body" />
++            </com.google.android.material.textfield.TextInputLayout>
++
++            <!-- Travel Tastes Header -->
++            <TextView
++                android:id="@+id/tvTravelTastesHeader"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="@dimen/spacing_sm"
++                android:text="@string/client_travel_tastes_label"
++                android:textColor="@color/text_primary"
++                android:textSize="@dimen/text_size_body"
++                android:textStyle="bold" />
++
++            <!-- Travel Tastes ChipGroup -->
++            <com.google.android.material.chip.ChipGroup
++                android:id="@+id/chipGroupTastes"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="@dimen/spacing_2xl"
++                app:chipSpacingHorizontal="@dimen/spacing_sm"
++                app:chipSpacingVertical="@dimen/spacing_sm"
++                app:singleSelection="false">
++
++                <com.google.android.material.chip.Chip
++                    android:id="@+id/chipBeach"
++                    style="@style/Widget.TravelDesk.Chip"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:checkable="true"
++                    android:text="@string/client_taste_beach" />
++
++                <com.google.android.material.chip.Chip
++                    android:id="@+id/chipCulture"
++                    style="@style/Widget.TravelDesk.Chip"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:checkable="true"
++                    android:text="@string/client_taste_culture" />
++
++                <com.google.android.material.chip.Chip
++                    android:id="@+id/chipAdventure"
++                    style="@style/Widget.TravelDesk.Chip"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:checkable="true"
++                    android:text="@string/client_taste_adventure" />
++
++                <com.google.android.material.chip.Chip
++                    android:id="@+id/chipNature"
++                    style="@style/Widget.TravelDesk.Chip"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:checkable="true"
++                    android:text="@string/client_taste_nature" />
++
++                <com.google.android.material.chip.Chip
++                    android:id="@+id/chipShopping"
++                    style="@style/Widget.TravelDesk.Chip"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:checkable="true"
++                    android:text="@string/client_taste_shopping" />
++
++                <com.google.android.material.chip.Chip
++                    android:id="@+id/chipRelaxation"
++                    style="@style/Widget.TravelDesk.Chip"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:checkable="true"
++                    android:text="@string/client_taste_relaxation" />
++            </com.google.android.material.chip.ChipGroup>
++
++            <!-- Save Client Button -->
++            <com.google.android.material.button.MaterialButton
++                android:id="@+id/btnSaveClient"
++                style="@style/Widget.TravelDesk.Button"
++                android:layout_width="match_parent"
++                android:layout_height="@dimen/button_height"
++                android:minHeight="@dimen/min_touch_target"
++                android:text="@string/client_save_button" />
++
++        </LinearLayout>
++    </androidx.core.widget.NestedScrollView>
++
++</LinearLayout>
+diff --git a/app/src/main/res/layout/activity_client_list.xml b/app/src/main/res/layout/activity_client_list.xml
+new file mode 100644
+index 0000000..719e2b6
+--- /dev/null
++++ b/app/src/main/res/layout/activity_client_list.xml
+@@ -0,0 +1,226 @@
++<?xml version="1.0" encoding="utf-8"?>
++<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:id="@+id/rootClientList"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:background="@color/app_background">
++
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="match_parent"
++        android:orientation="vertical">
++
++        <!-- Top Dark Surface Header Container -->
++        <LinearLayout
++            android:id="@+id/layoutHeader"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:background="@drawable/card_background_dark"
++            android:orientation="vertical"
++            android:paddingStart="@dimen/spacing_lg"
++            android:paddingTop="@dimen/spacing_md"
++            android:paddingEnd="@dimen/spacing_lg"
++            android:paddingBottom="@dimen/spacing_lg">
++
++            <!-- Toolbar with Back Navigation and Title -->
++            <LinearLayout
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:gravity="center_vertical"
++                android:orientation="horizontal">
++
++                <ImageButton
++                    android:id="@+id/btnBack"
++                    android:layout_width="@dimen/min_touch_target"
++                    android:layout_height="@dimen/min_touch_target"
++                    android:layout_marginEnd="@dimen/spacing_sm"
++                    android:background="@drawable/bg_back_button"
++                    android:contentDescription="@string/action_close"
++                    android:src="@drawable/ic_arrow_back" />
++
++                <LinearLayout
++                    android:layout_width="0dp"
++                    android:layout_height="wrap_content"
++                    android:layout_weight="1"
++                    android:orientation="vertical">
++
++                    <TextView
++                        android:id="@+id/tvClientListTitle"
++                        android:layout_width="wrap_content"
++                        android:layout_height="wrap_content"
++                        android:text="@string/client_list_title"
++                        android:textColor="@color/text_white"
++                        android:textSize="@dimen/text_size_hero"
++                        android:textStyle="bold" />
++
++                    <TextView
++                        android:id="@+id/tvClientListSubtitle"
++                        android:layout_width="wrap_content"
++                        android:layout_height="wrap_content"
++                        android:layout_marginTop="@dimen/spacing_2xs"
++                        android:textColor="@color/text_muted_light"
++                        android:textSize="@dimen/text_size_caption"
++                        tools:text="24 clients, sorted by name" />
++                </LinearLayout>
++
++                <!-- Top Add Client Action Button -->
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/btnTopAddClient"
++                    style="@style/Widget.TravelDesk.Button"
++                    android:layout_width="@dimen/min_touch_target"
++                    android:layout_height="@dimen/min_touch_target"
++                    android:contentDescription="@string/client_add_title"
++                    android:insetLeft="0dp"
++                    android:insetTop="0dp"
++                    android:insetRight="0dp"
++                    android:insetBottom="0dp"
++                    android:padding="0dp"
++                    app:cornerRadius="@dimen/radius_sm"
++                    app:icon="@drawable/ic_add"
++                    app:iconGravity="textStart"
++                    app:iconPadding="0dp"
++                    app:iconSize="22dp"
++                    app:iconTint="@color/text_white" />
++            </LinearLayout>
++        </LinearLayout>
++
++        <!-- Search Bar Container -->
++        <com.google.android.material.card.MaterialCardView
++            android:id="@+id/cardSearch"
++            style="@style/Widget.TravelDesk.CardView"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginStart="@dimen/spacing_lg"
++            android:layout_marginTop="@dimen/spacing_md"
++            android:layout_marginEnd="@dimen/spacing_lg"
++            android:layout_marginBottom="@dimen/spacing_sm"
++            app:cardCornerRadius="@dimen/radius_md"
++            app:cardElevation="@dimen/elevation_subtle">
++
++            <LinearLayout
++                android:layout_width="match_parent"
++                android:layout_height="@dimen/min_touch_target"
++                android:gravity="center_vertical"
++                android:orientation="horizontal"
++                android:paddingStart="@dimen/spacing_md"
++                android:paddingEnd="@dimen/spacing_sm">
++
++                <ImageView
++                    android:layout_width="20dp"
++                    android:layout_height="20dp"
++                    android:layout_marginEnd="@dimen/spacing_sm"
++                    android:contentDescription="@null"
++                    android:src="@drawable/ic_search" />
++
++                <EditText
++                    android:id="@+id/etSearch"
++                    android:layout_width="0dp"
++                    android:layout_height="match_parent"
++                    android:layout_weight="1"
++                    android:background="@null"
++                    android:hint="@string/client_search_hint"
++                    android:imeOptions="actionSearch"
++                    android:importantForAutofill="no"
++                    android:inputType="text"
++                    android:maxLines="1"
++                    android:textColor="@color/text_primary"
++                    android:textColorHint="@color/text_muted"
++                    android:textSize="@dimen/text_size_body" />
++
++                <ImageButton
++                    android:id="@+id/btnClearSearch"
++                    android:layout_width="@dimen/min_touch_target"
++                    android:layout_height="@dimen/min_touch_target"
++                    android:background="?attr/selectableItemBackgroundBorderless"
++                    android:contentDescription="@string/action_close"
++                    android:src="@drawable/ic_error_outline"
++                    android:visibility="gone"
++                    app:tint="@color/text_muted" />
++            </LinearLayout>
++        </com.google.android.material.card.MaterialCardView>
++
++        <!-- Content Area: RecyclerView, Loading, Empty State -->
++        <FrameLayout
++            android:layout_width="match_parent"
++            android:layout_height="0dp"
++            android:layout_weight="1">
++
++            <!-- Progress Bar -->
++            <ProgressBar
++                android:id="@+id/progressBar"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_gravity="center"
++                android:indeterminateTint="@color/primary"
++                android:visibility="gone" />
++
++            <!-- Clients RecyclerView -->
++            <androidx.recyclerview.widget.RecyclerView
++                android:id="@+id/rvClients"
++                android:layout_width="match_parent"
++                android:layout_height="match_parent"
++                android:clipToPadding="false"
++                android:paddingTop="@dimen/spacing_xs"
++                android:paddingBottom="88dp"
++                tools:listitem="@layout/item_client" />
++
++            <!-- Empty State View -->
++            <LinearLayout
++                android:id="@+id/layoutEmptyState"
++                android:layout_width="match_parent"
++                android:layout_height="match_parent"
++                android:gravity="center"
++                android:orientation="vertical"
++                android:padding="@dimen/spacing_2xl"
++                android:visibility="gone"
++                tools:visibility="visible">
++
++                <ImageView
++                    android:id="@+id/ivEmptyIcon"
++                    android:layout_width="64dp"
++                    android:layout_height="64dp"
++                    android:layout_marginBottom="@dimen/spacing_md"
++                    android:alpha="0.4"
++                    android:contentDescription="@null"
++                    android:src="@drawable/ic_search"
++                    app:tint="@color/text_muted" />
++
++                <TextView
++                    android:id="@+id/tvEmptyTitle"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:text="No clients found"
++                    android:textColor="@color/text_primary"
++                    android:textSize="@dimen/text_size_section"
++                    android:textStyle="bold" />
++
++                <TextView
++                    android:id="@+id/tvEmptyMessage"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="@dimen/spacing_xs"
++                    android:gravity="center"
++                    android:text="Try adjusting your search query or add a new client."
++                    android:textColor="@color/text_muted"
++                    android:textSize="@dimen/text_size_body" />
++            </LinearLayout>
++
++        </FrameLayout>
++    </LinearLayout>
++
++    <!-- Floating Action Button: Add Client -->
++    <com.google.android.material.floatingactionbutton.FloatingActionButton
++        android:id="@+id/fabAddClient"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_gravity="bottom|end"
++        android:layout_margin="@dimen/spacing_lg"
++        android:contentDescription="@string/client_add_title"
++        android:src="@drawable/ic_add"
++        app:backgroundTint="@color/primary"
++        app:elevation="@dimen/elevation_dialog"
++        app:tint="@color/text_white" />
++
++</androidx.coordinatorlayout.widget.CoordinatorLayout>
+diff --git a/app/src/main/res/layout/activity_dashboard.xml b/app/src/main/res/layout/activity_dashboard.xml
+index 21d7e2b..2d0fa86 100644
+--- a/app/src/main/res/layout/activity_dashboard.xml
++++ b/app/src/main/res/layout/activity_dashboard.xml
+@@ -30,21 +30,20 @@
+                 android:paddingTop="@dimen/spacing_md"
+                 android:paddingEnd="@dimen/spacing_lg"
+                 android:paddingBottom="@dimen/spacing_xl">
+ 
+                 <!-- Top App Bar / Toolbar -->
+                 <com.google.android.material.appbar.MaterialToolbar
+                     android:id="@+id/toolbarDashboard"
+                     android:layout_width="match_parent"
+                     android:layout_height="wrap_content"
+                     android:minHeight="@dimen/min_touch_target"
+-                    app:menu="@menu/menu_dashboard"
+                     app:navigationIcon="@null"
+                     app:title="" />
+ 
+                 <!-- Date & Agent Greeting -->
+                 <TextView
+                     android:id="@+id/tvDashboardDate"
+                     android:layout_width="wrap_content"
+                     android:layout_height="wrap_content"
+                     android:textColor="@color/text_muted_light"
+                     android:textSize="@dimen/text_size_caption"
+diff --git a/app/src/main/res/layout/banner_error.xml b/app/src/main/res/layout/banner_error.xml
+new file mode 100644
+index 0000000..0cf501f
+--- /dev/null
++++ b/app/src/main/res/layout/banner_error.xml
+@@ -0,0 +1,33 @@
++<?xml version="1.0" encoding="utf-8"?>
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:id="@+id/layoutErrorBanner"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:background="@drawable/banner_error"
++    android:gravity="center_vertical"
++    android:orientation="horizontal"
++    android:paddingStart="@dimen/spacing_md"
++    android:paddingTop="@dimen/spacing_sm"
++    android:paddingEnd="@dimen/spacing_md"
++    android:paddingBottom="@dimen/spacing_sm"
++    android:visibility="gone"
++    tools:visibility="visible">
++
++    <ImageView
++        android:layout_width="20dp"
++        android:layout_height="20dp"
++        android:layout_marginEnd="@dimen/spacing_sm"
++        android:contentDescription="@null"
++        android:src="@drawable/ic_error_outline" />
++
++    <TextView
++        android:id="@+id/tvErrorMessage"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:textColor="@color/badge_error_text"
++        android:textSize="@dimen/text_size_body"
++        android:textStyle="bold"
++        tools:text="Validation error message" />
++</LinearLayout>
+diff --git a/app/src/main/res/layout/item_client.xml b/app/src/main/res/layout/item_client.xml
+new file mode 100644
+index 0000000..0fd358f
+--- /dev/null
++++ b/app/src/main/res/layout/item_client.xml
+@@ -0,0 +1,82 @@
++<?xml version="1.0" encoding="utf-8"?>
++<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:id="@+id/cardClient"
++    style="@style/Widget.TravelDesk.CardView"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:layout_marginStart="@dimen/spacing_lg"
++    android:layout_marginTop="@dimen/spacing_xs"
++    android:layout_marginEnd="@dimen/spacing_lg"
++    android:layout_marginBottom="@dimen/spacing_xs"
++    android:clickable="true"
++    android:focusable="true"
++    android:foreground="?attr/selectableItemBackground">
++
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:gravity="center_vertical"
++        android:minHeight="@dimen/min_touch_target"
++        android:orientation="horizontal"
++        android:paddingStart="@dimen/spacing_md"
++        android:paddingTop="@dimen/spacing_md"
++        android:paddingEnd="@dimen/spacing_md"
++        android:paddingBottom="@dimen/spacing_md">
++
++        <!-- Circular Initials Avatar -->
++        <TextView
++            android:id="@+id/tvAvatarInitials"
++            android:layout_width="@dimen/avatar_size_medium"
++            android:layout_height="@dimen/avatar_size_medium"
++            android:background="@drawable/avatar_background"
++            android:gravity="center"
++            android:textColor="@color/primary"
++            android:textSize="14sp"
++            android:textStyle="bold"
++            tools:text="SB" />
++
++        <!-- Name & Subtitle Info -->
++        <LinearLayout
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginStart="@dimen/spacing_md"
++            android:layout_marginEnd="@dimen/spacing_sm"
++            android:layout_weight="1"
++            android:orientation="vertical">
++
++            <TextView
++                android:id="@+id/tvClientName"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:ellipsize="end"
++                android:maxLines="1"
++                android:textColor="@color/text_primary"
++                android:textSize="@dimen/text_size_card_heading"
++                android:textStyle="bold"
++                tools:text="Salma Ben Ali" />
++
++            <TextView
++                android:id="@+id/tvClientSubtitle"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="@dimen/spacing_2xs"
++                android:ellipsize="end"
++                android:maxLines="1"
++                android:textColor="@color/text_muted"
++                android:textSize="@dimen/text_size_caption"
++                tools:text="98456123 · Tunis" />
++        </LinearLayout>
++
++        <!-- Trip Count Badge -->
++        <TextView
++            android:id="@+id/tvTripCountBadge"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:textColor="@color/text_muted"
++            android:textSize="@dimen/text_size_caption"
++            tools:text="2 trips" />
++
++    </LinearLayout>
++</com.google.android.material.card.MaterialCardView>
+diff --git a/app/src/test/java/com/traveldesk/app/ui/client/ClientViewModelsTest.java b/app/src/test/java/com/traveldesk/app/ui/client/ClientViewModelsTest.java
+new file mode 100644
+index 0000000..3c02613
+--- /dev/null
++++ b/app/src/test/java/com/traveldesk/app/ui/client/ClientViewModelsTest.java
+@@ -0,0 +1,407 @@
++package com.traveldesk.app.ui.client;
++
++import androidx.arch.core.executor.testing.InstantTaskExecutorRule;
++
++import com.google.android.gms.tasks.OnFailureListener;
++import com.google.android.gms.tasks.OnSuccessListener;
++import com.google.android.gms.tasks.Task;
++import com.traveldesk.app.data.repository.ClientRepository;
++import com.traveldesk.app.data.repository.ClientValidator;
++import com.traveldesk.app.domain.model.Client;
++import com.traveldesk.app.domain.model.ClientWithStats;
++
++import org.junit.Before;
++import org.junit.Rule;
++import org.junit.Test;
++import org.mockito.ArgumentCaptor;
++import org.mockito.Mock;
++import org.mockito.MockitoAnnotations;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertTrue;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++/**
++ * Unit tests for ClientListViewModel, AddEditClientViewModel, and ClientAdapter helpers
++ * (CLI-01 through CLI-07, T-06).
++ */
++public class ClientViewModelsTest {
++
++    @Rule
++    public InstantTaskExecutorRule instantTaskExecutorRule = new InstantTaskExecutorRule();
++
++    @Mock
++    private ClientRepository mockClientRepository;
++
++    private ClientListViewModel listViewModel;
++    private AddEditClientViewModel addEditViewModel;
++
++    @Before
++    public void setUp() {
++        MockitoAnnotations.openMocks(this);
++        listViewModel = new ClientListViewModel(mockClientRepository);
++        addEditViewModel = new AddEditClientViewModel(mockClientRepository);
++    }
++
++    private static <T> Task<T> createSuccessfulTask(T result) {
++        @SuppressWarnings("unchecked")
++        Task<T> task = mock(Task.class);
++        when(task.addOnSuccessListener(any())).thenAnswer(invocation -> {
++            OnSuccessListener<T> listener = invocation.getArgument(0);
++            listener.onSuccess(result);
++            return task;
++        });
++        when(task.addOnFailureListener(any())).thenReturn(task);
++        return task;
++    }
++
++    private static <T> Task<T> createFailedTask(Exception exception) {
++        @SuppressWarnings("unchecked")
++        Task<T> task = mock(Task.class);
++        when(task.addOnSuccessListener(any())).thenReturn(task);
++        when(task.addOnFailureListener(any())).thenAnswer(invocation -> {
++            OnFailureListener listener = invocation.getArgument(0);
++            listener.onFailure(exception);
++            return task;
++        });
++        return task;
++    }
++
++    // =========================================================================
++    // ClientListViewModel Tests (CLI-06, CLI-07, T-06)
++    // =========================================================================
++
++    @Test
++    public void clientList_loadClients_sortsByNameAscending() {
++        Client c1 = new Client("1", "agent1", "Salma Ben Ali", "98456123", "salma@mail.tn", "Tunis", "TN123456", Arrays.asList("beach", "culture"), null, null);
++        Client c2 = new Client("2", "agent1", "Amel Mansour", "22334455", "amel@mail.tn", "Sfax", "TN654321", Collections.singletonList("shopping"), null, null);
++        Client c3 = new Client("3", "agent1", "Mohamed Trabelsi", "50445566", "med@mail.tn", "Nabeul", "TN987654", Arrays.asList("nature"), null, null);
++
++        List<ClientWithStats> data = Arrays.asList(
++                new ClientWithStats(c1, 2),
++                new ClientWithStats(c2, 1),
++                new ClientWithStats(c3, 3)
++        );
++
++        Task<List<ClientWithStats>> task = createSuccessfulTask(data);
++        when(mockClientRepository.getClientsWithStats()).thenReturn(task);
++
++        listViewModel.loadClients();
++
++        ClientListUiState state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isLoading());
++        assertNull(state.getErrorMessage());
++        assertEquals(3, state.getClientCount());
++
++        // Verify sorted by name ascending: Amel Mansour, Mohamed Trabelsi, Salma Ben Ali
++        assertEquals("Amel Mansour", state.getClients().get(0).getClient().getFullName());
++        assertEquals(1, state.getClients().get(0).getTripCount());
++
++        assertEquals("Mohamed Trabelsi", state.getClients().get(1).getClient().getFullName());
++        assertEquals(3, state.getClients().get(1).getTripCount());
++
++        assertEquals("Salma Ben Ali", state.getClients().get(2).getClient().getFullName());
++        assertEquals(2, state.getClients().get(2).getTripCount());
++
++        assertEquals(3, state.getFilteredCount());
++    }
++
++    @Test
++    public void clientList_loadClients_empty_showsEmptyList() {
++        Task<List<ClientWithStats>> task = createSuccessfulTask(Collections.emptyList());
++        when(mockClientRepository.getClientsWithStats()).thenReturn(task);
++
++        listViewModel.loadClients();
++
++        ClientListUiState state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isLoading());
++        assertEquals(0, state.getClientCount());
++        assertTrue(state.isEmpty());
++    }
++
++    @Test
++    public void clientList_loadClients_failure_emitsErrorMessage() {
++        Task<List<ClientWithStats>> task = createFailedTask(new RuntimeException("Firestore error"));
++        when(mockClientRepository.getClientsWithStats()).thenReturn(task);
++
++        listViewModel.loadClients();
++
++        ClientListUiState state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isLoading());
++        assertEquals("Firestore error", state.getErrorMessage());
++    }
++
++    @Test
++    public void clientList_realtimeSearch_filtersByNameSubstring() {
++        Client c1 = new Client("1", "agent1", "Salma Ben Ali", "98456123", "salma@mail.tn", "Tunis", "TN123456", null, null, null);
++        Client c2 = new Client("2", "agent1", "Amel Mansour", "22334455", "amel@mail.tn", "Sfax", "TN654321", null, null, null);
++        Client c3 = new Client("3", "agent1", "Mohamed Trabelsi", "50445566", "med@mail.tn", "Nabeul", "TN987654", null, null, null);
++
++        List<ClientWithStats> data = Arrays.asList(
++                new ClientWithStats(c1, 2),
++                new ClientWithStats(c2, 1),
++                new ClientWithStats(c3, 3)
++        );
++
++        Task<List<ClientWithStats>> task = createSuccessfulTask(data);
++        when(mockClientRepository.getClientsWithStats()).thenReturn(task);
++        listViewModel.loadClients();
++
++        // Search for "salma" (case-insensitive)
++        listViewModel.setSearchQuery("salma");
++        ClientListUiState state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(3, state.getClientCount());
++        assertEquals(1, state.getFilteredCount());
++        assertEquals("Salma Ben Ali", state.getFilteredClients().get(0).getClient().getFullName());
++
++        // Search for partial name "ben"
++        listViewModel.setSearchQuery("ben");
++        state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(1, state.getFilteredCount());
++        assertEquals("Salma Ben Ali", state.getFilteredClients().get(0).getClient().getFullName());
++    }
++
++    @Test
++    public void clientList_realtimeSearch_filtersByPhoneSubstringAndFormatting() {
++        Client c1 = new Client("1", "agent1", "Salma Ben Ali", "98456123", "salma@mail.tn", "Tunis", "TN123456", null, null, null);
++        Client c2 = new Client("2", "agent1", "Amel Mansour", "+21622334455", "amel@mail.tn", "Sfax", "TN654321", null, null, null);
++
++        List<ClientWithStats> data = Arrays.asList(
++                new ClientWithStats(c1, 2),
++                new ClientWithStats(c2, 1)
++        );
++
++        Task<List<ClientWithStats>> task = createSuccessfulTask(data);
++        when(mockClientRepository.getClientsWithStats()).thenReturn(task);
++        listViewModel.loadClients();
++
++        // Search by unformatted phone substring "4561"
++        listViewModel.setSearchQuery("4561");
++        ClientListUiState state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(1, state.getFilteredCount());
++        assertEquals("Salma Ben Ali", state.getFilteredClients().get(0).getClient().getFullName());
++
++        // Search with space formatting "9845 61"
++        listViewModel.setSearchQuery("9845 61");
++        state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(1, state.getFilteredCount());
++        assertEquals("Salma Ben Ali", state.getFilteredClients().get(0).getClient().getFullName());
++
++        // Search international prefix "+216"
++        listViewModel.setSearchQuery("+216");
++        state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(1, state.getFilteredCount());
++        assertEquals("Amel Mansour", state.getFilteredClients().get(0).getClient().getFullName());
++
++        // Reset query restores all
++        listViewModel.setSearchQuery("");
++        state = listViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(2, state.getFilteredCount());
++    }
++
++    // =========================================================================
++    // AddEditClientViewModel Tests (CLI-01, CLI-02, CLI-03, CLI-04)
++    // =========================================================================
++
++    @Test
++    public void addEdit_init_createMode() {
++        addEditViewModel.init(null);
++        assertFalse(addEditViewModel.isEditMode());
++        assertNull(addEditViewModel.getClientId());
++
++        AddEditClientUiState state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isEditMode());
++        assertNull(state.getLoadedClient());
++        assertFalse(state.isLoading());
++    }
++
++    @Test
++    public void addEdit_init_editMode_loadsClient() {
++        Client client = new Client("client-42", "agent-1", "Salma Ben Ali", "98456123", "salma@mail.tn", "Tunis", "TN123456", Arrays.asList("beach", "culture"), null, null);
++        Task<Client> task = createSuccessfulTask(client);
++        when(mockClientRepository.getClientById("client-42")).thenReturn(task);
++
++        addEditViewModel.init("client-42");
++
++        assertTrue(addEditViewModel.isEditMode());
++        assertEquals("client-42", addEditViewModel.getClientId());
++
++        AddEditClientUiState state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertTrue(state.isEditMode());
++        assertNotNull(state.getLoadedClient());
++        assertEquals("Salma Ben Ali", state.getLoadedClient().getFullName());
++    }
++
++    @Test
++    public void addEdit_saveClient_createMode_validatesRequiredFields() {
++        addEditViewModel.init(null);
++
++        // Missing full name
++        addEditViewModel.saveClient("", "98456123", null, null, null, null);
++        AddEditClientUiState state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(ClientValidator.ERROR_NAME_REQUIRED, state.getErrorMessage());
++        assertFalse(state.isSaved());
++        verify(mockClientRepository, never()).saveClient(any());
++
++        // Missing phone
++        addEditViewModel.saveClient("Salma Ben Ali", "", null, null, null, null);
++        state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(ClientValidator.ERROR_PHONE_REQUIRED, state.getErrorMessage());
++        verify(mockClientRepository, never()).saveClient(any());
++
++        // Invalid phone format (not 8 digits, not international)
++        addEditViewModel.saveClient("Salma Ben Ali", "12345", null, null, null, null);
++        state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(ClientValidator.ERROR_PHONE_INVALID, state.getErrorMessage());
++        verify(mockClientRepository, never()).saveClient(any());
++
++        // Invalid email format
++        addEditViewModel.saveClient("Salma Ben Ali", "98456123", "invalid-email", null, null, null);
++        state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(ClientValidator.ERROR_EMAIL_INVALID, state.getErrorMessage());
++        verify(mockClientRepository, never()).saveClient(any());
++
++        // Invalid passport format (< 6 chars)
++        addEditViewModel.saveClient("Salma Ben Ali", "98456123", null, null, "1234", null);
++        state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(ClientValidator.ERROR_PASSPORT_INVALID, state.getErrorMessage());
++        verify(mockClientRepository, never()).saveClient(any());
++
++        // Invalid tastes
++        addEditViewModel.saveClient("Salma Ben Ali", "98456123", null, null, null, Collections.singletonList("extreme_sports"));
++        state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(ClientValidator.ERROR_TASTES_INVALID, state.getErrorMessage());
++        verify(mockClientRepository, never()).saveClient(any());
++    }
++
++    @Test
++    public void addEdit_saveClient_createMode_success() {
++        addEditViewModel.init(null);
++
++        Task<String> saveTask = createSuccessfulTask("new-client-id");
++        when(mockClientRepository.saveClient(any())).thenReturn(saveTask);
++
++        addEditViewModel.saveClient(
++                "Salma Ben Ali",
++                "98456123",
++                "salma@mail.tn",
++                "Tunis",
++                "TN4825789",
++                Arrays.asList("beach", "culture", "relaxation")
++        );
++
++        ArgumentCaptor<Client> clientCaptor = ArgumentCaptor.forClass(Client.class);
++        verify(mockClientRepository).saveClient(clientCaptor.capture());
++
++        Client saved = clientCaptor.getValue();
++        assertEquals("Salma Ben Ali", saved.getFullName());
++        assertEquals("98456123", saved.getPhone());
++        assertEquals("salma@mail.tn", saved.getEmail());
++        assertEquals("Tunis", saved.getCity());
++        assertEquals("TN4825789", saved.getPassportNumber());
++        assertEquals(3, saved.getTastes().size());
++        assertTrue(saved.getTastes().contains("beach"));
++        assertTrue(saved.getTastes().contains("culture"));
++        assertTrue(saved.getTastes().contains("relaxation"));
++
++        AddEditClientUiState state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertTrue(state.isSaved());
++        assertNull(state.getErrorMessage());
++    }
++
++    @Test
++    public void addEdit_saveClient_editMode_success() {
++        Client existing = new Client("client-123", "agent-1", "Salma", "98456123", null, null, null, null, null, null);
++        Task<Client> getTask = createSuccessfulTask(existing);
++        when(mockClientRepository.getClientById("client-123")).thenReturn(getTask);
++
++        Task<Void> updateTask = createSuccessfulTask(null);
++        when(mockClientRepository.updateClient(any())).thenReturn(updateTask);
++
++        addEditViewModel.init("client-123");
++
++        addEditViewModel.saveClient(
++                "Salma Ben Ali",
++                "+21698456123",
++                "salma.benali@mail.tn",
++                "Tunis",
++                "TN4825789",
++                Arrays.asList("beach", "nature")
++        );
++
++        ArgumentCaptor<Client> clientCaptor = ArgumentCaptor.forClass(Client.class);
++        verify(mockClientRepository).updateClient(clientCaptor.capture());
++
++        Client updated = clientCaptor.getValue();
++        assertEquals("client-123", updated.getId());
++        assertEquals("Salma Ben Ali", updated.getFullName());
++        assertEquals("+21698456123", updated.getPhone());
++        assertEquals("salma.benali@mail.tn", updated.getEmail());
++
++        AddEditClientUiState state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertTrue(state.isSaved());
++    }
++
++    @Test
++    public void addEdit_saveClient_repositoryFailure_emitsError() {
++        addEditViewModel.init(null);
++        Task<String> failTask = createFailedTask(new RuntimeException("Network timeout"));
++        when(mockClientRepository.saveClient(any())).thenReturn(failTask);
++
++        addEditViewModel.saveClient("Salma Ben Ali", "98456123", null, null, null, null);
++
++        AddEditClientUiState state = addEditViewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSaved());
++        assertEquals("Network timeout", state.getErrorMessage());
++    }
++
++    // =========================================================================
++    // ClientAdapter Initials Helper Tests
++    // =========================================================================
++
++    @Test
++    public void clientAdapter_getInitials_formatsProperly() {
++        assertEquals("SB", ClientAdapter.ClientViewHolder.getInitials("Salma Ben Ali"));
++        assertEquals("AM", ClientAdapter.ClientViewHolder.getInitials("Amel Mansour"));
++        assertEquals("HJ", ClientAdapter.ClientViewHolder.getInitials("Hichem Jlassi"));
++        assertEquals("MT", ClientAdapter.ClientViewHolder.getInitials("Mohamed Trabelsi"));
++        assertEquals("IG", ClientAdapter.ClientViewHolder.getInitials("Ines Gharbi"));
++        assertEquals("KJ", ClientAdapter.ClientViewHolder.getInitials("Karim Jebali"));
++        assertEquals("SA", ClientAdapter.ClientViewHolder.getInitials("Sam"));
++        assertEquals("S", ClientAdapter.ClientViewHolder.getInitials("S"));
++        assertEquals("?", ClientAdapter.ClientViewHolder.getInitials(""));
++        assertEquals("?", ClientAdapter.ClientViewHolder.getInitials(null));
++    }
++}

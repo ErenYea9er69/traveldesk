@@ -1,0 +1,1855 @@
+=== GIT LOG ===
+d07ed1d fix: address Task 11 review findings for navigation state, touch targets, and spinner contrast
+2906026 feat: implement LoginActivity, RegisterActivity, AuthViewModel, and reset password flow
+
+
+=== STAT SUMMARY ===
+ app/build.gradle                                   |   1 +
+ app/src/main/AndroidManifest.xml                   |  17 +-
+ .../com/traveldesk/app/ui/auth/AuthUiState.java    |  96 +++++
+ .../com/traveldesk/app/ui/auth/AuthViewModel.java  | 140 ++++++++
+ .../com/traveldesk/app/ui/auth/LoginActivity.java  | 219 ++++++++++++
+ .../traveldesk/app/ui/auth/RegisterActivity.java   | 107 ++++++
+ .../app/ui/dashboard/DashboardActivity.java        |  16 +
+ .../main/res/color/text_input_box_stroke_dark.xml  |   6 +
+ app/src/main/res/drawable/bg_back_button.xml       |   6 +
+ app/src/main/res/drawable/bg_brand_logo.xml        |   6 +
+ app/src/main/res/drawable/ic_arrow_back.xml        |  13 +
+ app/src/main/res/drawable/ic_error_outline.xml     |  22 ++
+ app/src/main/res/drawable/ic_plane.xml             |  13 +
+ app/src/main/res/layout/activity_login.xml         | 218 ++++++++++++
+ app/src/main/res/layout/activity_register.xml      | 236 ++++++++++++
+ app/src/main/res/layout/dialog_reset_password.xml  | 118 ++++++
+ app/src/main/res/values/strings.xml                |   6 +
+ app/src/main/res/values/themes.xml                 |   9 +
+ .../traveldesk/app/ui/auth/AuthViewModelTest.java  | 395 +++++++++++++++++++++
+ 19 files changed, 1643 insertions(+), 1 deletion(-)
+
+
+=== FULL DIFF ===
+diff --git a/app/build.gradle b/app/build.gradle
+index 99b43d8..b55f094 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -52,11 +52,12 @@ dependencies {
+     implementation 'androidx.work:work-runtime:2.9.1'
+     implementation 'com.google.guava:guava:33.3.1-android'
+ 
+     // Charts
+     implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
+ 
+     // Unit Testing
+     testImplementation 'junit:junit:4.13.2'
+     testImplementation 'org.mockito:mockito-core:5.14.2'
+     testImplementation 'androidx.test:core:1.6.1'
++    testImplementation 'androidx.arch.core:core-testing:2.2.0'
+ }
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 68571f5..266d649 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -4,22 +4,37 @@
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+ 
+     <application
+         android:allowBackup="true"
+         android:label="@string/app_name"
+         android:supportsRtl="true"
+         android:theme="@style/Theme.TravelDesk">
+ 
++        <!-- Launcher Activity: LoginActivity -->
+         <activity
+-            android:name=".MainActivity"
++            android:name=".ui.auth.LoginActivity"
+             android:exported="true">
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
+         </activity>
+ 
++        <!-- Registration Flow -->
++        <activity
++            android:name=".ui.auth.RegisterActivity"
++            android:exported="false" />
++
++        <!-- Dashboard Activity -->
++        <activity
++            android:name=".ui.dashboard.DashboardActivity"
++            android:exported="false" />
++
++        <activity
++            android:name=".MainActivity"
++            android:exported="false" />
++
+     </application>
+ 
+ </manifest>
+diff --git a/app/src/main/java/com/traveldesk/app/ui/auth/AuthUiState.java b/app/src/main/java/com/traveldesk/app/ui/auth/AuthUiState.java
+new file mode 100644
+index 0000000..778fba9
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/auth/AuthUiState.java
+@@ -0,0 +1,96 @@
++package com.traveldesk.app.ui.auth;
++
++import androidx.annotation.Nullable;
++
++import java.util.Objects;
++
++/**
++ * Immutable UI state model representing the authentication screen state.
++ */
++public final class AuthUiState {
++
++    private final boolean isLoading;
++    @Nullable
++    private final String errorMessage;
++    private final boolean isSuccess;
++    @Nullable
++    private final String infoMessage;
++
++    public AuthUiState(boolean isLoading,
++                       @Nullable String errorMessage,
++                       boolean isSuccess,
++                       @Nullable String infoMessage) {
++        this.isLoading = isLoading;
++        this.errorMessage = errorMessage;
++        this.isSuccess = isSuccess;
++        this.infoMessage = infoMessage;
++    }
++
++    public static AuthUiState idle() {
++        return new AuthUiState(false, null, false, null);
++    }
++
++    public static AuthUiState loading() {
++        return new AuthUiState(true, null, false, null);
++    }
++
++    public static AuthUiState success() {
++        return new AuthUiState(false, null, true, null);
++    }
++
++    public static AuthUiState success(@Nullable String infoMessage) {
++        return new AuthUiState(false, null, true, infoMessage);
++    }
++
++    public static AuthUiState error(String errorMessage) {
++        return new AuthUiState(false, errorMessage, false, null);
++    }
++
++    public boolean isLoading() {
++        return isLoading;
++    }
++
++    @Nullable
++    public String getErrorMessage() {
++        return errorMessage;
++    }
++
++    public boolean hasError() {
++        return errorMessage != null && !errorMessage.trim().isEmpty();
++    }
++
++    public boolean isSuccess() {
++        return isSuccess;
++    }
++
++    @Nullable
++    public String getInfoMessage() {
++        return infoMessage;
++    }
++
++    @Override
++    public boolean equals(Object o) {
++        if (this == o) return true;
++        if (o == null || getClass() != o.getClass()) return false;
++        AuthUiState that = (AuthUiState) o;
++        return isLoading == that.isLoading &&
++                isSuccess == that.isSuccess &&
++                Objects.equals(errorMessage, that.errorMessage) &&
++                Objects.equals(infoMessage, that.infoMessage);
++    }
++
++    @Override
++    public int hashCode() {
++        return Objects.hash(isLoading, errorMessage, isSuccess, infoMessage);
++    }
++
++    @Override
++    public String toString() {
++        return "AuthUiState{" +
++                "isLoading=" + isLoading +
++                ", errorMessage='" + errorMessage + '\'' +
++                ", isSuccess=" + isSuccess +
++                ", infoMessage='" + infoMessage + '\'' +
++                '}';
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/auth/AuthViewModel.java b/app/src/main/java/com/traveldesk/app/ui/auth/AuthViewModel.java
+new file mode 100644
+index 0000000..e135eb9
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/auth/AuthViewModel.java
+@@ -0,0 +1,140 @@
++package com.traveldesk.app.ui.auth;
++
++import android.os.Looper;
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.annotation.VisibleForTesting;
++import androidx.lifecycle.LiveData;
++import androidx.lifecycle.MutableLiveData;
++import androidx.lifecycle.ViewModel;
++
++import com.traveldesk.app.data.repository.AuthErrorMapper;
++import com.traveldesk.app.data.repository.AuthRepository;
++import com.traveldesk.app.data.repository.AuthRepositoryImpl;
++import com.traveldesk.app.data.repository.AuthValidator;
++
++import java.util.Objects;
++
++/**
++ * ViewModel managing authentication state and actions for Login and Registration flows.
++ */
++public class AuthViewModel extends ViewModel {
++
++    public static final String INFO_RESET_PASSWORD_SENT = "Password reset email sent. Check your inbox.";
++
++    private final AuthRepository authRepository;
++    private final MutableLiveData<AuthUiState> uiState;
++
++    /**
++     * Default constructor for production Android lifecycle creation.
++     */
++    public AuthViewModel() {
++        this(new AuthRepositoryImpl());
++    }
++
++    /**
++     * Constructor allowing injection of AuthRepository for unit tests.
++     */
++    public AuthViewModel(@NonNull AuthRepository authRepository) {
++        this.authRepository = Objects.requireNonNull(authRepository, "authRepository cannot be null");
++        this.uiState = new MutableLiveData<>(AuthUiState.idle());
++    }
++
++    /**
++     * Exposes immutable LiveData observing authentication state changes.
++     */
++    public LiveData<AuthUiState> getUiState() {
++        return uiState;
++    }
++
++    /**
++     * Checks if an agent is currently logged into the app.
++     */
++    public boolean isUserLoggedIn() {
++        return authRepository.isUserLoggedIn();
++    }
++
++    /**
++     * Authenticates an agent with email and password per AUTH-03.
++     */
++    public void login(@Nullable String email, @Nullable String password) {
++        String validationError = AuthValidator.validateLoginInput(email, password);
++        if (validationError != null) {
++            updateState(AuthUiState.error(validationError));
++            return;
++        }
++
++        updateState(AuthUiState.loading());
++        authRepository.login(email.trim(), password)
++                .addOnSuccessListener(agent -> updateState(AuthUiState.success()))
++                .addOnFailureListener(e -> updateState(AuthUiState.error(AuthErrorMapper.mapError(e))));
++    }
++
++    /**
++     * Registers a new agent per AUTH-01 and AUTH-02.
++     */
++    public void register(@Nullable String fullName,
++                         @Nullable String email,
++                         @Nullable String password,
++                         @Nullable String confirmPassword) {
++        String validationError = AuthValidator.validateRegistrationInput(fullName, email, password, confirmPassword);
++        if (validationError != null) {
++            updateState(AuthUiState.error(validationError));
++            return;
++        }
++
++        updateState(AuthUiState.loading());
++        authRepository.register(fullName.trim(), email.trim(), password)
++                .addOnSuccessListener(agent -> updateState(AuthUiState.success()))
++                .addOnFailureListener(e -> updateState(AuthUiState.error(AuthErrorMapper.mapError(e))));
++    }
++
++    /**
++     * Requests a password reset link per AUTH-05.
++     */
++    public void resetPassword(@Nullable String email) {
++        if (email == null || email.trim().isEmpty()) {
++            updateState(AuthUiState.error(AuthValidator.ERROR_EMAIL_REQUIRED));
++            return;
++        }
++        if (!AuthValidator.isValidEmail(email)) {
++            updateState(AuthUiState.error(AuthValidator.ERROR_EMAIL_INVALID));
++            return;
++        }
++
++        updateState(AuthUiState.loading());
++        authRepository.resetPassword(email.trim())
++                .addOnSuccessListener(aVoid -> updateState(AuthUiState.success(INFO_RESET_PASSWORD_SENT)))
++                .addOnFailureListener(e -> updateState(AuthUiState.error(AuthErrorMapper.mapError(e))));
++    }
++
++    /**
++     * Clears error banner if currently displayed.
++     */
++    public void clearError() {
++        AuthUiState current = uiState.getValue();
++        if (current != null && current.hasError()) {
++            updateState(AuthUiState.idle());
++        }
++    }
++
++    /**
++     * Resets state back to idle (useful after navigation or dialog dismiss).
++     */
++    public void resetState() {
++        updateState(AuthUiState.idle());
++    }
++
++    private void updateState(AuthUiState state) {
++        try {
++            if (Looper.myLooper() == Looper.getMainLooper()) {
++                uiState.setValue(state);
++            } else {
++                uiState.postValue(state);
++            }
++        } catch (RuntimeException e) {
++            // JVM unit test fallback where Android Looper is unmocked
++            uiState.setValue(state);
++        }
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/auth/LoginActivity.java b/app/src/main/java/com/traveldesk/app/ui/auth/LoginActivity.java
+new file mode 100644
+index 0000000..817b8e4
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/auth/LoginActivity.java
+@@ -0,0 +1,219 @@
++package com.traveldesk.app.ui.auth;
++
++import android.content.Intent;
++import android.graphics.Color;
++import android.graphics.drawable.ColorDrawable;
++import android.os.Bundle;
++import android.text.Editable;
++import android.text.TextWatcher;
++import android.view.View;
++import android.widget.Toast;
++
++import androidx.annotation.Nullable;
++import androidx.appcompat.app.AlertDialog;
++import androidx.appcompat.app.AppCompatActivity;
++import androidx.lifecycle.ViewModelProvider;
++
++import com.google.android.material.dialog.MaterialAlertDialogBuilder;
++import com.traveldesk.app.R;
++import com.traveldesk.app.databinding.ActivityLoginBinding;
++import com.traveldesk.app.databinding.DialogResetPasswordBinding;
++import com.traveldesk.app.ui.dashboard.DashboardActivity;
++
++/**
++ * Activity handling user authentication (AUTH-03 to AUTH-06).
++ */
++public class LoginActivity extends AppCompatActivity {
++
++    private ActivityLoginBinding binding;
++    private AuthViewModel viewModel;
++    @Nullable
++    private AlertDialog resetPasswordDialog;
++    @Nullable
++    private DialogResetPasswordBinding dialogBinding;
++
++    @Override
++    protected void onCreate(@Nullable Bundle savedInstanceState) {
++        super.onCreate(savedInstanceState);
++
++        viewModel = new ViewModelProvider(this).get(AuthViewModel.class);
++
++        // Auto-launch check per AUTH-03 / AUTH-06
++        if (viewModel.isUserLoggedIn()) {
++            navigateToDashboard();
++            return;
++        }
++
++        binding = ActivityLoginBinding.inflate(getLayoutInflater());
++        setContentView(binding.getRoot());
++
++        setupViews();
++        observeViewModel();
++    }
++
++    private void setupViews() {
++        // Clear error banner on user typing
++        TextWatcher clearErrorWatcher = new TextWatcher() {
++            @Override
++            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
++
++            @Override
++            public void onTextChanged(CharSequence s, int start, int before, int count) {
++                viewModel.clearError();
++            }
++
++            @Override
++            public void afterTextChanged(Editable s) {}
++        };
++
++        binding.etEmail.addTextChangedListener(clearErrorWatcher);
++        binding.etPassword.addTextChangedListener(clearErrorWatcher);
++
++        // Login button
++        binding.btnLogin.setOnClickListener(v -> {
++            String email = binding.etEmail.getText() != null ? binding.etEmail.getText().toString().trim() : "";
++            String password = binding.etPassword.getText() != null ? binding.etPassword.getText().toString() : "";
++            viewModel.login(email, password);
++        });
++
++        // Forgot password dialog
++        binding.btnForgotPassword.setOnClickListener(v -> showResetPasswordDialog());
++
++        // Footer: Create account
++        binding.tvCreateAccountFooter.setOnClickListener(v -> {
++            Intent intent = new Intent(LoginActivity.this, RegisterActivity.class);
++            startActivity(intent);
++        });
++    }
++
++    private void observeViewModel() {
++        viewModel.getUiState().observe(this, state -> {
++            if (state == null) return;
++
++            // Handle Reset Password Dialog state if open
++            if (resetPasswordDialog != null && resetPasswordDialog.isShowing() && dialogBinding != null) {
++                handleResetDialogState(state);
++                return;
++            }
++
++            // Loading state
++            if (state.isLoading()) {
++                binding.btnLogin.setEnabled(false);
++                binding.btnLogin.setText("");
++                binding.progressBar.setVisibility(View.VISIBLE);
++            } else {
++                binding.btnLogin.setEnabled(true);
++                binding.btnLogin.setText(R.string.auth_login_button);
++                binding.progressBar.setVisibility(View.GONE);
++            }
++
++            // Error banner
++            if (state.hasError()) {
++                binding.layoutErrorBanner.setVisibility(View.VISIBLE);
++                binding.tvErrorMessage.setText(state.getErrorMessage());
++            } else {
++                binding.layoutErrorBanner.setVisibility(View.GONE);
++            }
++
++            // Success state: navigate to Dashboard (only on auth success, not on info/reset email)
++            if (state.isSuccess() && state.getInfoMessage() == null) {
++                navigateToDashboard();
++            }
++        });
++    }
++
++    private void showResetPasswordDialog() {
++        dialogBinding = DialogResetPasswordBinding.inflate(getLayoutInflater());
++
++        // Pre-fill email if entered on login screen
++        if (binding.etEmail.getText() != null && !binding.etEmail.getText().toString().trim().isEmpty()) {
++            dialogBinding.etResetEmail.setText(binding.etEmail.getText().toString().trim());
++        }
++
++        resetPasswordDialog = new MaterialAlertDialogBuilder(this)
++                .setView(dialogBinding.getRoot())
++                .setCancelable(true)
++                .create();
++
++        if (resetPasswordDialog.getWindow() != null) {
++            resetPasswordDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
++        }
++
++        dialogBinding.btnCancel.setOnClickListener(v -> {
++            viewModel.clearError();
++            resetPasswordDialog.dismiss();
++        });
++
++        dialogBinding.btnSendReset.setOnClickListener(v -> {
++            String email = dialogBinding.etResetEmail.getText() != null
++                    ? dialogBinding.etResetEmail.getText().toString().trim()
++                    : "";
++            viewModel.resetPassword(email);
++        });
++
++        dialogBinding.etResetEmail.addTextChangedListener(new TextWatcher() {
++            @Override
++            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
++
++            @Override
++            public void onTextChanged(CharSequence s, int start, int before, int count) {
++                if (dialogBinding != null) {
++                    dialogBinding.layoutErrorBanner.setVisibility(View.GONE);
++                }
++                viewModel.clearError();
++            }
++
++            @Override
++            public void afterTextChanged(Editable s) {}
++        });
++
++        resetPasswordDialog.setOnDismissListener(dialog -> {
++            viewModel.clearError();
++            dialogBinding = null;
++            resetPasswordDialog = null;
++        });
++
++        resetPasswordDialog.show();
++    }
++
++    private void handleResetDialogState(AuthUiState state) {
++        if (dialogBinding == null || resetPasswordDialog == null) return;
++
++        if (state.isLoading()) {
++            dialogBinding.progressBar.setVisibility(View.VISIBLE);
++            dialogBinding.btnSendReset.setEnabled(false);
++            dialogBinding.layoutErrorBanner.setVisibility(View.GONE);
++        } else {
++            dialogBinding.progressBar.setVisibility(View.GONE);
++            dialogBinding.btnSendReset.setEnabled(true);
++        }
++
++        if (state.hasError()) {
++            dialogBinding.layoutErrorBanner.setVisibility(View.VISIBLE);
++            dialogBinding.tvErrorMessage.setText(state.getErrorMessage());
++        } else {
++            dialogBinding.layoutErrorBanner.setVisibility(View.GONE);
++        }
++
++        if (state.isSuccess() && state.getInfoMessage() != null) {
++            Toast.makeText(this, state.getInfoMessage(), Toast.LENGTH_LONG).show();
++            viewModel.resetState();
++            resetPasswordDialog.dismiss();
++        }
++    }
++
++    private void navigateToDashboard() {
++        Intent intent = new Intent(this, DashboardActivity.class);
++        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
++        startActivity(intent);
++        finish();
++    }
++
++    @Override
++    protected void onDestroy() {
++        if (resetPasswordDialog != null && resetPasswordDialog.isShowing()) {
++            resetPasswordDialog.dismiss();
++        }
++        super.onDestroy();
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/auth/RegisterActivity.java b/app/src/main/java/com/traveldesk/app/ui/auth/RegisterActivity.java
+new file mode 100644
+index 0000000..a284a0d
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/auth/RegisterActivity.java
+@@ -0,0 +1,107 @@
++package com.traveldesk.app.ui.auth;
++
++import android.content.Intent;
++import android.os.Bundle;
++import android.text.Editable;
++import android.text.TextWatcher;
++import android.view.View;
++
++import androidx.annotation.Nullable;
++import androidx.appcompat.app.AppCompatActivity;
++import androidx.lifecycle.ViewModelProvider;
++
++import com.traveldesk.app.R;
++import com.traveldesk.app.databinding.ActivityRegisterBinding;
++import com.traveldesk.app.ui.dashboard.DashboardActivity;
++
++/**
++ * Activity handling user registration (AUTH-01 and AUTH-02).
++ */
++public class RegisterActivity extends AppCompatActivity {
++
++    private ActivityRegisterBinding binding;
++    private AuthViewModel viewModel;
++
++    @Override
++    protected void onCreate(@Nullable Bundle savedInstanceState) {
++        super.onCreate(savedInstanceState);
++
++        binding = ActivityRegisterBinding.inflate(getLayoutInflater());
++        setContentView(binding.getRoot());
++
++        viewModel = new ViewModelProvider(this).get(AuthViewModel.class);
++
++        setupViews();
++        observeViewModel();
++    }
++
++    private void setupViews() {
++        // Back navigation
++        binding.btnBack.setOnClickListener(v -> finish());
++
++        // Footer: Log in
++        binding.tvLoginFooter.setOnClickListener(v -> finish());
++
++        // Clear error banner on user typing
++        TextWatcher clearErrorWatcher = new TextWatcher() {
++            @Override
++            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
++
++            @Override
++            public void onTextChanged(CharSequence s, int start, int before, int count) {
++                viewModel.clearError();
++            }
++
++            @Override
++            public void afterTextChanged(Editable s) {}
++        };
++
++        binding.etFullName.addTextChangedListener(clearErrorWatcher);
++        binding.etEmail.addTextChangedListener(clearErrorWatcher);
++        binding.etPassword.addTextChangedListener(clearErrorWatcher);
++        binding.etConfirmPassword.addTextChangedListener(clearErrorWatcher);
++
++        // Register button
++        binding.btnRegister.setOnClickListener(v -> {
++            String fullName = binding.etFullName.getText() != null ? binding.etFullName.getText().toString().trim() : "";
++            String email = binding.etEmail.getText() != null ? binding.etEmail.getText().toString().trim() : "";
++            String password = binding.etPassword.getText() != null ? binding.etPassword.getText().toString() : "";
++            String confirmPassword = binding.etConfirmPassword.getText() != null ? binding.etConfirmPassword.getText().toString() : "";
++
++            viewModel.register(fullName, email, password, confirmPassword);
++        });
++    }
++
++    private void observeViewModel() {
++        viewModel.getUiState().observe(this, state -> {
++            if (state == null) return;
++
++            // Loading state
++            if (state.isLoading()) {
++                binding.btnRegister.setEnabled(false);
++                binding.btnRegister.setText("");
++                binding.progressBar.setVisibility(View.VISIBLE);
++            } else {
++                binding.btnRegister.setEnabled(true);
++                binding.btnRegister.setText(R.string.auth_create_account);
++                binding.progressBar.setVisibility(View.GONE);
++            }
++
++            // Error banner
++            if (state.hasError()) {
++                binding.layoutErrorBanner.setVisibility(View.VISIBLE);
++                binding.tvErrorMessage.setText(state.getErrorMessage());
++            } else {
++                binding.layoutErrorBanner.setVisibility(View.GONE);
++            }
++
++            // Success state: navigate to Dashboard
++            if (state.isSuccess()) {
++                Intent intent = new Intent(RegisterActivity.this, DashboardActivity.class);
++                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
++                startActivity(intent);
++                finish();
++            }
++        });
++    }
++}
+diff --git a/app/src/main/java/com/traveldesk/app/ui/dashboard/DashboardActivity.java b/app/src/main/java/com/traveldesk/app/ui/dashboard/DashboardActivity.java
+new file mode 100644
+index 0000000..4b974b7
+--- /dev/null
++++ b/app/src/main/java/com/traveldesk/app/ui/dashboard/DashboardActivity.java
+@@ -0,0 +1,16 @@
++package com.traveldesk.app.ui.dashboard;
++
++import android.os.Bundle;
++import androidx.annotation.Nullable;
++import androidx.appcompat.app.AppCompatActivity;
++
++/**
++ * Initial activity stub for the main dashboard screen (navigation target from auth).
++ */
++public class DashboardActivity extends AppCompatActivity {
++
++    @Override
++    protected void onCreate(@Nullable Bundle savedInstanceState) {
++        super.onCreate(savedInstanceState);
++    }
++}
+diff --git a/app/src/main/res/color/text_input_box_stroke_dark.xml b/app/src/main/res/color/text_input_box_stroke_dark.xml
+new file mode 100644
+index 0000000..c6c795d
+--- /dev/null
++++ b/app/src/main/res/color/text_input_box_stroke_dark.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_focused="true" android:color="@color/primary" />
++    <item android:state_hovered="true" android:color="@color/primary_border" />
++    <item android:color="#2A3756" />
++</selector>
+diff --git a/app/src/main/res/drawable/bg_back_button.xml b/app/src/main/res/drawable/bg_back_button.xml
+new file mode 100644
+index 0000000..014a01c
+--- /dev/null
++++ b/app/src/main/res/drawable/bg_back_button.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android"
++    android:shape="rectangle">
++    <solid android:color="@color/dark_surface_card" />
++    <corners android:radius="14dp" />
++</shape>
+diff --git a/app/src/main/res/drawable/bg_brand_logo.xml b/app/src/main/res/drawable/bg_brand_logo.xml
+new file mode 100644
+index 0000000..28cb6d4
+--- /dev/null
++++ b/app/src/main/res/drawable/bg_brand_logo.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android"
++    android:shape="rectangle">
++    <solid android:color="@color/primary" />
++    <corners android:radius="14dp" />
++</shape>
+diff --git a/app/src/main/res/drawable/ic_arrow_back.xml b/app/src/main/res/drawable/ic_arrow_back.xml
+new file mode 100644
+index 0000000..511bcbb
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_arrow_back.xml
+@@ -0,0 +1,13 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="2"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M15,5 L8,12 L15,19" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_error_outline.xml b/app/src/main/res/drawable/ic_error_outline.xml
+new file mode 100644
+index 0000000..89f9ae3
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_error_outline.xml
+@@ -0,0 +1,22 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="20dp"
++    android:height="20dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#00000000"
++        android:strokeColor="@color/badge_error_text"
++        android:strokeWidth="2"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M12,2 C6.48,2 2,6.48 2,12 C2,17.52 6.48,22 12,22 C17.52,22 22,17.52 22,12 C22,6.48 17.52,2 12,2 Z" />
++    <path
++        android:fillColor="#00000000"
++        android:strokeColor="@color/badge_error_text"
++        android:strokeWidth="2"
++        android:strokeLineCap="round"
++        android:pathData="M12,8 L12,12" />
++    <path
++        android:fillColor="@color/badge_error_text"
++        android:pathData="M12,16 C12.55,16 13,15.55 13,15 C13,14.45 12.55,14 12,14 C11.45,14 11,14.45 11,15 C11,15.55 11.45,16 12,16 Z" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_plane.xml b/app/src/main/res/drawable/ic_plane.xml
+new file mode 100644
+index 0000000..0cd87cb
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_plane.xml
+@@ -0,0 +1,13 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.9"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M10.5,13.5 L3,11 L4.5,9.5 L14,9 L18,3.5 C18.7,2.8 19.9,2.8 20.6,3.5 C21.3,4.2 21.3,5.4 20.6,6.1 L15,10 L14.5,19.5 L13,21 Z" />
++</vector>
+diff --git a/app/src/main/res/layout/activity_login.xml b/app/src/main/res/layout/activity_login.xml
+new file mode 100644
+index 0000000..901b6fd
+--- /dev/null
++++ b/app/src/main/res/layout/activity_login.xml
+@@ -0,0 +1,218 @@
++<?xml version="1.0" encoding="utf-8"?>
++<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:background="@color/dark_surface"
++    android:fillViewport="true">
++
++    <androidx.constraintlayout.widget.ConstraintLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:paddingStart="@dimen/spacing_2xl"
++        android:paddingTop="@dimen/spacing_3xl"
++        android:paddingEnd="@dimen/spacing_2xl"
++        android:paddingBottom="@dimen/spacing_2xl">
++
++        <!-- Brand Header: Logo + App Name -->
++        <LinearLayout
++            android:id="@+id/layoutBrandHeader"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:gravity="center_vertical"
++            android:orientation="horizontal"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toTopOf="parent">
++
++            <FrameLayout
++                android:layout_width="48dp"
++                android:layout_height="48dp"
++                android:background="@drawable/bg_brand_logo">
++
++                <ImageView
++                    android:layout_width="24dp"
++                    android:layout_height="24dp"
++                    android:layout_gravity="center"
++                    android:contentDescription="@string/app_name"
++                    android:src="@drawable/ic_plane" />
++            </FrameLayout>
++
++            <TextView
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_marginStart="@dimen/spacing_md"
++                android:fontFamily="sans-serif-medium"
++                android:text="@string/app_name"
++                android:textColor="@color/text_white"
++                android:textSize="20sp"
++                android:textStyle="bold" />
++        </LinearLayout>
++
++        <!-- Welcome Title -->
++        <TextView
++            android:id="@+id/tvWelcomeTitle"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_2xl"
++            android:fontFamily="sans-serif"
++            android:text="@string/auth_welcome_back"
++            android:textColor="@color/text_white"
++            android:textSize="26sp"
++            android:textStyle="bold"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/layoutBrandHeader" />
++
++        <!-- Subtitle -->
++        <TextView
++            android:id="@+id/tvSignInSubtitle"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_sm"
++            android:lineSpacingMultiplier="1.2"
++            android:text="@string/auth_sign_in_subtitle"
++            android:textColor="@color/text_muted_light"
++            android:textSize="@dimen/text_size_body"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tvWelcomeTitle" />
++
++        <!-- Error Banner Container -->
++        <LinearLayout
++            android:id="@+id/layoutErrorBanner"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_lg"
++            android:background="@drawable/banner_error"
++            android:gravity="center_vertical"
++            android:orientation="horizontal"
++            android:visibility="gone"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tvSignInSubtitle"
++            tools:visibility="visible">
++
++            <ImageView
++                android:layout_width="20dp"
++                android:layout_height="20dp"
++                android:layout_marginEnd="@dimen/spacing_sm"
++                android:contentDescription="@null"
++                android:src="@drawable/ic_error_outline" />
++
++            <TextView
++                android:id="@+id/tvErrorMessage"
++                android:layout_width="0dp"
++                android:layout_height="wrap_content"
++                android:layout_weight="1"
++                android:textColor="@color/badge_error_text"
++                android:textSize="@dimen/text_size_body"
++                android:textStyle="bold"
++                tools:text="Wrong password. Try again." />
++        </LinearLayout>
++
++        <!-- Email Input -->
++        <com.google.android.material.textfield.TextInputLayout
++            android:id="@+id/tilEmail"
++            style="@style/Widget.TravelDesk.TextInputLayout.Dark"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_lg"
++            android:hint="@string/auth_email"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/layoutErrorBanner">
++
++            <com.google.android.material.textfield.TextInputEditText
++                android:id="@+id/etEmail"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:inputType="textEmailAddress"
++                android:maxLines="1"
++                android:textColor="@color/text_white" />
++        </com.google.android.material.textfield.TextInputLayout>
++
++        <!-- Password Input -->
++        <com.google.android.material.textfield.TextInputLayout
++            android:id="@+id/tilPassword"
++            style="@style/Widget.TravelDesk.TextInputLayout.Dark"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_md"
++            android:hint="@string/auth_password"
++            app:endIconMode="password_toggle"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tilEmail">
++
++            <com.google.android.material.textfield.TextInputEditText
++                android:id="@+id/etPassword"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:inputType="textPassword"
++                android:maxLines="1"
++                android:textColor="@color/text_white" />
++        </com.google.android.material.textfield.TextInputLayout>
++
++        <!-- Log in Button -->
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/btnLogin"
++            style="@style/Widget.TravelDesk.Button"
++            android:layout_width="0dp"
++            android:layout_height="@dimen/button_height"
++            android:layout_marginTop="@dimen/spacing_2xl"
++            android:text="@string/auth_login_button"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tilPassword" />
++
++        <!-- Loading Progress Indicator -->
++        <ProgressBar
++            android:id="@+id/progressBar"
++            android:layout_width="32dp"
++            android:layout_height="32dp"
++            android:indeterminate="true"
++            android:indeterminateTint="@color/text_white"
++            android:visibility="gone"
++            app:layout_constraintBottom_toBottomOf="@id/btnLogin"
++            app:layout_constraintEnd_toEndOf="@id/btnLogin"
++            app:layout_constraintStart_toStartOf="@id/btnLogin"
++            app:layout_constraintTop_toTopOf="@id/btnLogin"
++            tools:visibility="gone" />
++
++        <!-- Forgot Password Button -->
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/btnForgotPassword"
++            style="@style/Widget.TravelDesk.Button.Text"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_sm"
++            android:text="@string/auth_forgot_password"
++            android:textColor="@color/text_muted_light"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/btnLogin" />
++
++        <!-- Footer: Create Account Link -->
++        <TextView
++            android:id="@+id/tvCreateAccountFooter"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_3xl"
++            android:layout_marginBottom="@dimen/spacing_lg"
++            android:clickable="true"
++            android:focusable="true"
++            android:minHeight="@dimen/min_touch_target"
++            android:gravity="center"
++            android:text="@string/auth_new_agent_footer"
++            android:textColor="@color/text_muted_light"
++            android:textSize="@dimen/text_size_body"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/btnForgotPassword"
++            app:layout_constraintVertical_bias="1.0" />
++
++    </androidx.constraintlayout.widget.ConstraintLayout>
++
++</androidx.core.widget.NestedScrollView>
+diff --git a/app/src/main/res/layout/activity_register.xml b/app/src/main/res/layout/activity_register.xml
+new file mode 100644
+index 0000000..7481e7d
+--- /dev/null
++++ b/app/src/main/res/layout/activity_register.xml
+@@ -0,0 +1,236 @@
++<?xml version="1.0" encoding="utf-8"?>
++<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:background="@color/dark_surface"
++    android:fillViewport="true">
++
++    <androidx.constraintlayout.widget.ConstraintLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:paddingStart="@dimen/spacing_2xl"
++        android:paddingTop="@dimen/spacing_lg"
++        android:paddingEnd="@dimen/spacing_2xl"
++        android:paddingBottom="@dimen/spacing_2xl">
++
++        <!-- Top Bar: Back Button (>= 48dp touch target per DESIGN.md) -->
++        <FrameLayout
++            android:id="@+id/btnBack"
++            android:layout_width="@dimen/min_touch_target"
++            android:layout_height="@dimen/min_touch_target"
++            android:background="@drawable/bg_back_button"
++            android:clickable="true"
++            android:contentDescription="@string/action_close"
++            android:focusable="true"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toTopOf="parent">
++
++            <ImageView
++                android:layout_width="22dp"
++                android:layout_height="22dp"
++                android:layout_gravity="center"
++                android:contentDescription="@null"
++                android:src="@drawable/ic_arrow_back" />
++        </FrameLayout>
++
++        <!-- Screen Title -->
++        <TextView
++            android:id="@+id/tvRegisterTitle"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_xl"
++            android:fontFamily="sans-serif"
++            android:text="@string/auth_create_your_account"
++            android:textColor="@color/text_white"
++            android:textSize="26sp"
++            android:textStyle="bold"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/btnBack" />
++
++        <!-- Subtitle with Privacy Notice (BR-01) -->
++        <TextView
++            android:id="@+id/tvRegisterSubtitle"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_sm"
++            android:lineSpacingMultiplier="1.2"
++            android:text="@string/auth_one_account_subtitle"
++            android:textColor="@color/text_muted_light"
++            android:textSize="@dimen/text_size_body"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tvRegisterTitle" />
++
++        <!-- Error Banner Container -->
++        <LinearLayout
++            android:id="@+id/layoutErrorBanner"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_lg"
++            android:background="@drawable/banner_error"
++            android:gravity="center_vertical"
++            android:orientation="horizontal"
++            android:visibility="gone"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tvRegisterSubtitle"
++            tools:visibility="visible">
++
++            <ImageView
++                android:layout_width="20dp"
++                android:layout_height="20dp"
++                android:layout_marginEnd="@dimen/spacing_sm"
++                android:contentDescription="@null"
++                android:src="@drawable/ic_error_outline" />
++
++            <TextView
++                android:id="@+id/tvErrorMessage"
++                android:layout_width="0dp"
++                android:layout_height="wrap_content"
++                android:layout_weight="1"
++                android:textColor="@color/badge_error_text"
++                android:textSize="@dimen/text_size_body"
++                android:textStyle="bold"
++                tools:text="This email is already in use by another account." />
++        </LinearLayout>
++
++        <!-- Full Name Input -->
++        <com.google.android.material.textfield.TextInputLayout
++            android:id="@+id/tilFullName"
++            style="@style/Widget.TravelDesk.TextInputLayout.Dark"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_lg"
++            android:hint="@string/auth_full_name"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/layoutErrorBanner">
++
++            <com.google.android.material.textfield.TextInputEditText
++                android:id="@+id/etFullName"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:inputType="textPersonName|textCapWords"
++                android:maxLines="1"
++                android:textColor="@color/text_white" />
++        </com.google.android.material.textfield.TextInputLayout>
++
++        <!-- Email Input -->
++        <com.google.android.material.textfield.TextInputLayout
++            android:id="@+id/tilEmail"
++            style="@style/Widget.TravelDesk.TextInputLayout.Dark"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_md"
++            android:hint="@string/auth_email"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tilFullName">
++
++            <com.google.android.material.textfield.TextInputEditText
++                android:id="@+id/etEmail"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:inputType="textEmailAddress"
++                android:maxLines="1"
++                android:textColor="@color/text_white" />
++        </com.google.android.material.textfield.TextInputLayout>
++
++        <!-- Password Input -->
++        <com.google.android.material.textfield.TextInputLayout
++            android:id="@+id/tilPassword"
++            style="@style/Widget.TravelDesk.TextInputLayout.Dark"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_md"
++            android:hint="@string/auth_password"
++            app:endIconMode="password_toggle"
++            app:helperText="@string/auth_password_hint"
++            app:helperTextTextColor="@color/text_muted_light"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tilEmail">
++
++            <com.google.android.material.textfield.TextInputEditText
++                android:id="@+id/etPassword"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:inputType="textPassword"
++                android:maxLines="1"
++                android:textColor="@color/text_white" />
++        </com.google.android.material.textfield.TextInputLayout>
++
++        <!-- Confirm Password Input -->
++        <com.google.android.material.textfield.TextInputLayout
++            android:id="@+id/tilConfirmPassword"
++            style="@style/Widget.TravelDesk.TextInputLayout.Dark"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_md"
++            android:hint="@string/auth_confirm_password"
++            app:endIconMode="password_toggle"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tilPassword">
++
++            <com.google.android.material.textfield.TextInputEditText
++                android:id="@+id/etConfirmPassword"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:inputType="textPassword"
++                android:maxLines="1"
++                android:textColor="@color/text_white" />
++        </com.google.android.material.textfield.TextInputLayout>
++
++        <!-- Create Account Button -->
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/btnRegister"
++            style="@style/Widget.TravelDesk.Button"
++            android:layout_width="0dp"
++            android:layout_height="@dimen/button_height"
++            android:layout_marginTop="@dimen/spacing_2xl"
++            android:text="@string/auth_create_account"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/tilConfirmPassword" />
++
++        <!-- Loading Progress Indicator -->
++        <ProgressBar
++            android:id="@+id/progressBar"
++            android:layout_width="32dp"
++            android:layout_height="32dp"
++            android:indeterminate="true"
++            android:indeterminateTint="@color/text_white"
++            android:visibility="gone"
++            app:layout_constraintBottom_toBottomOf="@id/btnRegister"
++            app:layout_constraintEnd_toEndOf="@id/btnRegister"
++            app:layout_constraintStart_toStartOf="@id/btnRegister"
++            app:layout_constraintTop_toTopOf="@id/btnRegister"
++            tools:visibility="gone" />
++
++        <!-- Footer: Log in Link -->
++        <TextView
++            android:id="@+id/tvLoginFooter"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/spacing_2xl"
++            android:layout_marginBottom="@dimen/spacing_lg"
++            android:clickable="true"
++            android:focusable="true"
++            android:minHeight="@dimen/min_touch_target"
++            android:gravity="center"
++            android:text="@string/auth_already_registered_footer"
++            android:textColor="@color/text_muted_light"
++            android:textSize="@dimen/text_size_body"
++            app:layout_constraintBottom_toBottomOf="parent"
++            app:layout_constraintEnd_toEndOf="parent"
++            app:layout_constraintStart_toStartOf="parent"
++            app:layout_constraintTop_toBottomOf="@id/btnRegister"
++            app:layout_constraintVertical_bias="1.0" />
++
++    </androidx.constraintlayout.widget.ConstraintLayout>
++
++</androidx.core.widget.NestedScrollView>
+diff --git a/app/src/main/res/layout/dialog_reset_password.xml b/app/src/main/res/layout/dialog_reset_password.xml
+new file mode 100644
+index 0000000..caa7b00
+--- /dev/null
++++ b/app/src/main/res/layout/dialog_reset_password.xml
+@@ -0,0 +1,118 @@
++<?xml version="1.0" encoding="utf-8"?>
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:background="@drawable/card_background_dark"
++    android:orientation="vertical"
++    android:padding="@dimen/spacing_2xl">
++
++    <!-- Dialog Title -->
++    <TextView
++        android:id="@+id/tvResetTitle"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:fontFamily="sans-serif"
++        android:text="@string/auth_reset_password_title"
++        android:textColor="@color/text_white"
++        android:textSize="20sp"
++        android:textStyle="bold" />
++
++    <!-- Dialog Message -->
++    <TextView
++        android:id="@+id/tvResetSubtitle"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="@dimen/spacing_sm"
++        android:lineSpacingMultiplier="1.2"
++        android:text="@string/auth_reset_password_message"
++        android:textColor="@color/text_muted_light"
++        android:textSize="@dimen/text_size_body" />
++
++    <!-- Error Banner Container -->
++    <LinearLayout
++        android:id="@+id/layoutErrorBanner"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="@dimen/spacing_md"
++        android:background="@drawable/banner_error"
++        android:gravity="center_vertical"
++        android:orientation="horizontal"
++        android:visibility="gone"
++        tools:visibility="visible">
++
++        <ImageView
++            android:layout_width="20dp"
++            android:layout_height="20dp"
++            android:layout_marginEnd="@dimen/spacing_sm"
++            android:contentDescription="@null"
++            android:src="@drawable/ic_error_outline" />
++
++        <TextView
++            android:id="@+id/tvErrorMessage"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:textColor="@color/badge_error_text"
++            android:textSize="@dimen/text_size_body"
++            android:textStyle="bold"
++            tools:text="Please enter a valid email address." />
++    </LinearLayout>
++
++    <!-- Email Input -->
++    <com.google.android.material.textfield.TextInputLayout
++        android:id="@+id/tilResetEmail"
++        style="@style/Widget.TravelDesk.TextInputLayout.Dark"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="@dimen/spacing_lg"
++        android:hint="@string/auth_email">
++
++        <com.google.android.material.textfield.TextInputEditText
++            android:id="@+id/etResetEmail"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:inputType="textEmailAddress"
++            android:maxLines="1"
++            android:textColor="@color/text_white" />
++    </com.google.android.material.textfield.TextInputLayout>
++
++    <!-- Progress Indicator -->
++    <ProgressBar
++        android:id="@+id/progressBar"
++        android:layout_width="32dp"
++        android:layout_height="32dp"
++        android:layout_gravity="center_horizontal"
++        android:layout_marginTop="@dimen/spacing_md"
++        android:indeterminate="true"
++        android:indeterminateTint="@color/primary"
++        android:visibility="gone"
++        tools:visibility="gone" />
++
++    <!-- Action Buttons -->
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="@dimen/spacing_xl"
++        android:gravity="end"
++        android:orientation="horizontal">
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/btnCancel"
++            style="@style/Widget.TravelDesk.Button.Text"
++            android:layout_width="wrap_content"
++            android:layout_height="@dimen/button_height"
++            android:text="@string/action_cancel"
++            android:textColor="@color/text_muted_light" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/btnSendReset"
++            style="@style/Widget.TravelDesk.Button"
++            android:layout_width="wrap_content"
++            android:layout_height="@dimen/button_height"
++            android:layout_marginStart="@dimen/spacing_sm"
++            android:text="@string/auth_reset_password_button" />
++    </LinearLayout>
++
++</LinearLayout>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index b04b3a3..2ca2d89 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -39,20 +39,26 @@
+     <string name="auth_one_account_subtitle">One account per agent. Your clients stay private to you.</string>
+     <string name="auth_full_name">Full name</string>
+     <string name="auth_password_hint">At least 8 characters</string>
+     <string name="auth_confirm_password">Confirm password</string>
+     <string name="auth_already_registered">Already registered?</string>
+     <string name="auth_error_passwords_mismatch">Passwords do not match.</string>
+     <string name="auth_error_password_too_short">Password must be at least 8 characters.</string>
+     <string name="auth_error_invalid_email">Please enter a valid email address.</string>
+     <string name="auth_error_required_fields">Please fill in all required fields.</string>
+     <string name="auth_error_generic">Authentication failed. Please try again.</string>
++    <string name="auth_reset_password_title">Reset password</string>
++    <string name="auth_reset_password_message">Enter your agent email to receive a password reset link.</string>
++    <string name="auth_reset_password_button">Send reset link</string>
++    <string name="auth_reset_password_success">Password reset email sent. Check your inbox.</string>
++    <string name="auth_new_agent_footer">New agent? <font color="#FFFFFF"><b>Create an account</b></font></string>
++    <string name="auth_already_registered_footer">Already registered? <font color="#FFFFFF"><b>Log in</b></font></string>
+ 
+     <!-- Dashboard -->
+     <string name="dashboard_hello">Hello, %1$s</string>
+     <string name="dashboard_late_payments_title">Late payments to collect</string>
+     <string name="dashboard_late_trips_subtitle">%1$d trips depart within 15 days</string>
+     <string name="dashboard_late_trips_single">1 trip departs within 15 days</string>
+     <string name="dashboard_clients_title">Clients</string>
+     <string name="dashboard_upcoming_title">Upcoming</string>
+     <string name="dashboard_all_clients">All clients</string>
+     <string name="dashboard_add_client">Add client</string>
+diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
+index 8fea380..ef9d7fd 100644
+--- a/app/src/main/res/values/themes.xml
++++ b/app/src/main/res/values/themes.xml
+@@ -148,20 +148,29 @@
+         <item name="boxCornerRadiusBottomStart">@dimen/radius_sm</item>
+         <item name="boxCornerRadiusBottomEnd">@dimen/radius_sm</item>
+         <item name="boxStrokeColor">@color/text_input_box_stroke</item>
+         <item name="boxStrokeWidth">@dimen/card_stroke_width</item>
+         <item name="boxStrokeWidthFocused">2dp</item>
+         <item name="hintTextColor">@color/primary</item>
+         <item name="boxBackgroundColor">@color/surface_card</item>
+         <item name="android:minHeight">@dimen/input_height</item>
+     </style>
+ 
++    <!-- Outlined TextInputLayout (Dark Navy Variant) -->
++    <style name="Widget.TravelDesk.TextInputLayout.Dark" parent="Widget.TravelDesk.TextInputLayout">
++        <item name="boxBackgroundColor">@color/dark_surface_card</item>
++        <item name="boxStrokeColor">@color/text_input_box_stroke_dark</item>
++        <item name="hintTextColor">@color/primary</item>
++        <item name="android:textColorHint">@color/text_muted_light</item>
++        <item name="endIconTint">@color/text_muted_light</item>
++    </style>
++
+     <!-- MaterialCardView (Standard White Card) -->
+     <style name="Widget.TravelDesk.CardView" parent="Widget.Material3.CardView.Elevated">
+         <item name="cardCornerRadius">@dimen/radius_lg</item>
+         <item name="cardElevation">@dimen/elevation_subtle</item>
+         <item name="cardBackgroundColor">@color/surface_card</item>
+         <item name="strokeColor">@color/divider_color</item>
+         <item name="strokeWidth">@dimen/card_stroke_width</item>
+     </style>
+ 
+     <!-- MaterialCardView (Dark Navy Variant) -->
+diff --git a/app/src/test/java/com/traveldesk/app/ui/auth/AuthViewModelTest.java b/app/src/test/java/com/traveldesk/app/ui/auth/AuthViewModelTest.java
+new file mode 100644
+index 0000000..f589f4a
+--- /dev/null
++++ b/app/src/test/java/com/traveldesk/app/ui/auth/AuthViewModelTest.java
+@@ -0,0 +1,395 @@
++package com.traveldesk.app.ui.auth;
++
++import androidx.arch.core.executor.testing.InstantTaskExecutorRule;
++
++import com.google.android.gms.tasks.OnFailureListener;
++import com.google.android.gms.tasks.OnSuccessListener;
++import com.google.android.gms.tasks.Task;
++import com.google.firebase.FirebaseNetworkException;
++import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
++import com.google.firebase.auth.FirebaseAuthInvalidUserException;
++import com.google.firebase.auth.FirebaseAuthUserCollisionException;
++import com.traveldesk.app.data.repository.AuthErrorMapper;
++import com.traveldesk.app.data.repository.AuthRepository;
++import com.traveldesk.app.data.repository.AuthValidator;
++import com.traveldesk.app.domain.model.Agent;
++
++import org.junit.Before;
++import org.junit.Rule;
++import org.junit.Test;
++import org.mockito.Mock;
++import org.mockito.MockitoAnnotations;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertTrue;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++/**
++ * Comprehensive unit tests for AuthViewModel and AuthUiState.
++ */
++public class AuthViewModelTest {
++
++    @Rule
++    public InstantTaskExecutorRule instantTaskExecutorRule = new InstantTaskExecutorRule();
++
++    @Mock
++    private AuthRepository mockAuthRepository;
++
++    private AuthViewModel viewModel;
++
++    @Before
++    public void setUp() {
++        MockitoAnnotations.openMocks(this);
++        viewModel = new AuthViewModel(mockAuthRepository);
++    }
++
++    private static <T> Task<T> createSuccessfulTask(T result) {
++        @SuppressWarnings("unchecked")
++        Task<T> task = mock(Task.class);
++        when(task.addOnSuccessListener(any())).thenAnswer(invocation -> {
++            OnSuccessListener<T> listener = invocation.getArgument(0);
++            listener.onSuccess(result);
++            return task;
++        });
++        when(task.addOnFailureListener(any())).thenReturn(task);
++        return task;
++    }
++
++    private static <T> Task<T> createFailedTask(Exception exception) {
++        @SuppressWarnings("unchecked")
++        Task<T> task = mock(Task.class);
++        when(task.addOnSuccessListener(any())).thenReturn(task);
++        when(task.addOnFailureListener(any())).thenAnswer(invocation -> {
++            OnFailureListener listener = invocation.getArgument(0);
++            listener.onFailure(exception);
++            return task;
++        });
++        return task;
++    }
++
++    private static FirebaseAuthInvalidCredentialsException createWrongPasswordException() {
++        FirebaseAuthInvalidCredentialsException ex = mock(FirebaseAuthInvalidCredentialsException.class);
++        when(ex.getErrorCode()).thenReturn("ERROR_WRONG_PASSWORD");
++        return ex;
++    }
++
++    private static FirebaseAuthInvalidUserException createUserNotFoundException() {
++        FirebaseAuthInvalidUserException ex = mock(FirebaseAuthInvalidUserException.class);
++        when(ex.getErrorCode()).thenReturn("ERROR_USER_NOT_FOUND");
++        return ex;
++    }
++
++    private static FirebaseAuthUserCollisionException createEmailCollisionException() {
++        FirebaseAuthUserCollisionException ex = mock(FirebaseAuthUserCollisionException.class);
++        when(ex.getErrorCode()).thenReturn("ERROR_EMAIL_ALREADY_IN_USE");
++        return ex;
++    }
++
++    private static FirebaseNetworkException createNetworkException() {
++        FirebaseNetworkException ex = mock(FirebaseNetworkException.class);
++        when(ex.getMessage()).thenReturn("A network error occurred. Please check connection.");
++        return ex;
++    }
++
++    // =========================================================================
++    // 1. Initial State
++    // =========================================================================
++
++    @Test
++    public void testInitialState_isIdle() {
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isLoading());
++        assertFalse(state.isSuccess());
++        assertNull(state.getErrorMessage());
++        assertFalse(state.hasError());
++        assertNull(state.getInfoMessage());
++    }
++
++    // =========================================================================
++    // 2. Login Flow Tests (AUTH-03 & AUTH-06)
++    // =========================================================================
++
++    @Test
++    public void testLogin_success() {
++        Agent agent = new Agent("agent-123", "amira@traveldesk.tn", "Amira Khelifi");
++        Task<Agent> successTask = createSuccessfulTask(agent);
++        when(mockAuthRepository.login("amira@traveldesk.tn", "password123")).thenReturn(successTask);
++
++        viewModel.login("amira@traveldesk.tn", "password123");
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertTrue(state.isSuccess());
++        assertFalse(state.isLoading());
++        assertNull(state.getErrorMessage());
++        assertFalse(state.hasError());
++    }
++
++    @Test
++    public void testLogin_failure_wrongPassword() {
++        FirebaseAuthInvalidCredentialsException exception = createWrongPasswordException();
++        Task<Agent> failedTask = createFailedTask(exception);
++        when(mockAuthRepository.login("amira@traveldesk.tn", "wrongpass")).thenReturn(failedTask);
++
++        viewModel.login("amira@traveldesk.tn", "wrongpass");
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertFalse(state.isLoading());
++        assertTrue(state.hasError());
++        assertEquals(AuthErrorMapper.ERROR_WRONG_PASSWORD, state.getErrorMessage());
++    }
++
++    @Test
++    public void testLogin_failure_userNotFound() {
++        FirebaseAuthInvalidUserException exception = createUserNotFoundException();
++        Task<Agent> failedTask = createFailedTask(exception);
++        when(mockAuthRepository.login("nonexistent@traveldesk.tn", "password123")).thenReturn(failedTask);
++
++        viewModel.login("nonexistent@traveldesk.tn", "password123");
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertEquals(AuthErrorMapper.ERROR_USER_NOT_FOUND, state.getErrorMessage());
++    }
++
++    @Test
++    public void testLogin_failure_networkError() {
++        FirebaseNetworkException exception = createNetworkException();
++        Task<Agent> failedTask = createFailedTask(exception);
++        when(mockAuthRepository.login("amira@traveldesk.tn", "password123")).thenReturn(failedTask);
++
++        viewModel.login("amira@traveldesk.tn", "password123");
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertEquals(AuthErrorMapper.ERROR_NETWORK, state.getErrorMessage());
++    }
++
++    @Test
++    public void testLogin_validationFailure_emptyEmail() {
++        viewModel.login("", "password123");
++
++        verify(mockAuthRepository, never()).login(any(), any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertEquals(AuthValidator.ERROR_EMAIL_REQUIRED, state.getErrorMessage());
++    }
++
++    @Test
++    public void testLogin_validationFailure_invalidEmail() {
++        viewModel.login("not-a-valid-email", "password123");
++
++        verify(mockAuthRepository, never()).login(any(), any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertEquals(AuthValidator.ERROR_EMAIL_INVALID, state.getErrorMessage());
++    }
++
++    @Test
++    public void testLogin_validationFailure_emptyPassword() {
++        viewModel.login("amira@traveldesk.tn", "");
++
++        verify(mockAuthRepository, never()).login(any(), any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertEquals(AuthValidator.ERROR_PASSWORD_REQUIRED, state.getErrorMessage());
++    }
++
++    @Test
++    public void testLogin_validationFailure_shortPassword() {
++        viewModel.login("amira@traveldesk.tn", "1234567");
++
++        verify(mockAuthRepository, never()).login(any(), any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertEquals(AuthValidator.ERROR_PASSWORD_TOO_SHORT, state.getErrorMessage());
++    }
++
++    // =========================================================================
++    // 3. Registration Flow Tests (AUTH-01 & AUTH-02)
++    // =========================================================================
++
++    @Test
++    public void testRegister_success() {
++        Agent agent = new Agent("agent-new", "amira@traveldesk.tn", "Amira Khelifi");
++        Task<Agent> successTask = createSuccessfulTask(agent);
++        when(mockAuthRepository.register("Amira Khelifi", "amira@traveldesk.tn", "password123"))
++                .thenReturn(successTask);
++
++        viewModel.register("Amira Khelifi", "amira@traveldesk.tn", "password123", "password123");
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertTrue(state.isSuccess());
++        assertFalse(state.isLoading());
++        assertNull(state.getErrorMessage());
++    }
++
++    @Test
++    public void testRegister_failure_emailCollision() {
++        FirebaseAuthUserCollisionException exception = createEmailCollisionException();
++        Task<Agent> failedTask = createFailedTask(exception);
++        when(mockAuthRepository.register("Amira Khelifi", "amira@traveldesk.tn", "password123"))
++                .thenReturn(failedTask);
++
++        viewModel.register("Amira Khelifi", "amira@traveldesk.tn", "password123", "password123");
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertEquals(AuthErrorMapper.ERROR_EMAIL_ALREADY_IN_USE, state.getErrorMessage());
++    }
++
++    @Test
++    public void testRegister_validationFailure_missingName() {
++        viewModel.register("", "amira@traveldesk.tn", "password123", "password123");
++
++        verify(mockAuthRepository, never()).register(any(), any(), any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(AuthValidator.ERROR_FULL_NAME_REQUIRED, state.getErrorMessage());
++    }
++
++    @Test
++    public void testRegister_validationFailure_shortPassword() {
++        viewModel.register("Amira Khelifi", "amira@traveldesk.tn", "short", "short");
++
++        verify(mockAuthRepository, never()).register(any(), any(), any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(AuthValidator.ERROR_PASSWORD_TOO_SHORT, state.getErrorMessage());
++    }
++
++    @Test
++    public void testRegister_validationFailure_mismatchedConfirmPassword() {
++        viewModel.register("Amira Khelifi", "amira@traveldesk.tn", "password123", "different456");
++
++        verify(mockAuthRepository, never()).register(any(), any(), any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(AuthValidator.ERROR_PASSWORDS_DO_NOT_MATCH, state.getErrorMessage());
++    }
++
++    @Test
++    public void testRegister_validationFailure_missingConfirmPassword() {
++        viewModel.register("Amira Khelifi", "amira@traveldesk.tn", "password123", "");
++
++        verify(mockAuthRepository, never()).register(any(), any(), any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(AuthValidator.ERROR_CONFIRM_PASSWORD_REQUIRED, state.getErrorMessage());
++    }
++
++    // =========================================================================
++    // 4. Password Reset Tests (AUTH-05)
++    // =========================================================================
++
++    @Test
++    public void testResetPassword_success() {
++        Task<Void> successTask = createSuccessfulTask(null);
++        when(mockAuthRepository.resetPassword("amira@traveldesk.tn")).thenReturn(successTask);
++
++        viewModel.resetPassword("amira@traveldesk.tn");
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertTrue(state.isSuccess());
++        assertFalse(state.isLoading());
++        assertEquals(AuthViewModel.INFO_RESET_PASSWORD_SENT, state.getInfoMessage());
++    }
++
++    @Test
++    public void testResetPassword_failure_network() {
++        FirebaseNetworkException exception = createNetworkException();
++        Task<Void> failedTask = createFailedTask(exception);
++        when(mockAuthRepository.resetPassword("amira@traveldesk.tn")).thenReturn(failedTask);
++
++        viewModel.resetPassword("amira@traveldesk.tn");
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertFalse(state.isSuccess());
++        assertEquals(AuthErrorMapper.ERROR_NETWORK, state.getErrorMessage());
++    }
++
++    @Test
++    public void testResetPassword_validationFailure_emptyEmail() {
++        viewModel.resetPassword("");
++
++        verify(mockAuthRepository, never()).resetPassword(any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(AuthValidator.ERROR_EMAIL_REQUIRED, state.getErrorMessage());
++    }
++
++    @Test
++    public void testResetPassword_validationFailure_invalidEmail() {
++        viewModel.resetPassword("invalid-email-format");
++
++        verify(mockAuthRepository, never()).resetPassword(any());
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertNotNull(state);
++        assertEquals(AuthValidator.ERROR_EMAIL_INVALID, state.getErrorMessage());
++    }
++
++    // =========================================================================
++    // 5. State Management & Delegation Tests
++    // =========================================================================
++
++    @Test
++    public void testClearError_whenErrorPresent_resetsToIdle() {
++        viewModel.login("", "password123");
++        assertTrue(viewModel.getUiState().getValue().hasError());
++
++        viewModel.clearError();
++
++        AuthUiState state = viewModel.getUiState().getValue();
++        assertFalse(state.hasError());
++        assertNull(state.getErrorMessage());
++    }
++
++    @Test
++    public void testClearError_whenNoError_keepsState() {
++        assertFalse(viewModel.getUiState().getValue().hasError());
++        viewModel.clearError();
++        assertFalse(viewModel.getUiState().getValue().hasError());
++    }
++
++    @Test
++    public void testResetState_resetsToIdle() {
++        Agent agent = new Agent("agent-123", "amira@traveldesk.tn", "Amira");
++        Task<Agent> successTask = createSuccessfulTask(agent);
++        when(mockAuthRepository.login("amira@traveldesk.tn", "password123")).thenReturn(successTask);
++
++        viewModel.login("amira@traveldesk.tn", "password123");
++        assertTrue(viewModel.getUiState().getValue().isSuccess());
++
++        viewModel.resetState();
++        assertFalse(viewModel.getUiState().getValue().isSuccess());
++    }
++
++    @Test
++    public void testIsUserLoggedIn_delegatesToRepository() {
++        when(mockAuthRepository.isUserLoggedIn()).thenReturn(true);
++        assertTrue(viewModel.isUserLoggedIn());
++
++        when(mockAuthRepository.isUserLoggedIn()).thenReturn(false);
++        assertFalse(viewModel.isUserLoggedIn());
++    }
++}
