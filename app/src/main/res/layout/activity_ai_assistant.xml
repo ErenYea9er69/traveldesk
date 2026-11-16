@@ -1,0 +1,635 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/app_background"
+    android:orientation="vertical">
+
+    <!-- Top Dark Slate Header Bar (#0B1220) -->
+    <LinearLayout
+        android:id="@+id/headerBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/dark_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/spacing_lg"
+        android:paddingVertical="@dimen/spacing_md">
+
+        <ImageButton
+            android:id="@+id/btnBack"
+            android:layout_width="@dimen/min_touch_target"
+            android:layout_height="@dimen/min_touch_target"
+            android:background="@drawable/bg_back_button"
+            android:contentDescription="@string/action_back"
+            android:padding="12dp"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/text_white" />
+
+        <TextView
+            android:id="@+id/tvScreenTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_md"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/ai_destination_ideas_title"
+            android:textColor="@color/text_white"
+            android:textSize="@dimen/text_size_section"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+    <!-- Error Banner -->
+    <LinearLayout
+        android:id="@+id/layoutError"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/banner_error"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="@dimen/spacing_md"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_error_outline"
+            app:tint="@color/badge_error_text" />
+
+        <TextView
+            android:id="@+id/tvErrorMessage"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_sm"
+            android:layout_weight="1"
+            android:textColor="@color/badge_error_text"
+            android:textSize="@dimen/text_size_caption"
+            tools:text="Failed to generate destination ideas. Please try again." />
+    </LinearLayout>
+
+    <!-- Main Content Container with NestedScrollView -->
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <!-- 1. QUERY FORM CONTAINER -->
+            <LinearLayout
+                android:id="@+id/layoutQueryForm"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/spacing_lg"
+                android:visibility="visible">
+
+                <!-- Client Context Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardClientContext"
+                    style="@style/Widget.TravelDesk.CardView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/spacing_lg"
+                    app:cardBackgroundColor="@color/surface_card"
+                    app:cardCornerRadius="@dimen/radius_lg"
+                    app:cardElevation="@dimen/elevation_card"
+                    app:strokeColor="@color/divider_color"
+                    app:strokeWidth="@dimen/card_stroke_width">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/spacing_lg">
+
+                        <!-- Client Avatar, Name & Hint -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvClientInitials"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:background="@drawable/avatar_background"
+                                android:gravity="center"
+                                android:textColor="@color/primary"
+                                android:textSize="@dimen/text_size_caption"
+                                android:textStyle="bold"
+                                tools:text="SB" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="@dimen/spacing_md"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tvClientName"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="@dimen/text_size_card_heading"
+                                    android:textStyle="bold"
+                                    tools:text="Salma Ben Ali" />
+
+                                <TextView
+                                    android:id="@+id/tvTastesHint"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/ai_tastes_added_automatically"
+                                    android:textColor="@color/text_muted"
+                                    android:textSize="@dimen/text_size_micro" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Taste Chips Group -->
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupTastes"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_md"
+                            app:chipSpacingHorizontal="@dimen/spacing_xs"
+                            app:chipSpacingVertical="@dimen/spacing_xs" />
+
+                        <!-- Past Destinations Exclusion Hint (AI-09, T-09) -->
+                        <TextView
+                            android:id="@+id/tvPastDestinations"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_sm"
+                            android:textColor="@color/text_muted"
+                            android:textSize="@dimen/text_size_caption"
+                            tools:text="Not proposed again: Istanbul, Lisbon, Athens" />
+
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Query Parameters Form Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardQueryForm"
+                    style="@style/Widget.TravelDesk.CardView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/spacing_lg"
+                    app:cardBackgroundColor="@color/surface_card"
+                    app:cardCornerRadius="@dimen/radius_lg"
+                    app:cardElevation="@dimen/elevation_card"
+                    app:strokeColor="@color/divider_color"
+                    app:strokeWidth="@dimen/card_stroke_width">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/spacing_lg">
+
+                        <!-- Budget Field -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/ai_budget_label"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/text_size_caption"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilBudget"
+                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_xs"
+                            app:boxCornerRadiusBottomEnd="@dimen/radius_md"
+                            app:boxCornerRadiusBottomStart="@dimen/radius_md"
+                            app:boxCornerRadiusTopEnd="@dimen/radius_md"
+                            app:boxCornerRadiusTopStart="@dimen/radius_md"
+                            app:boxStrokeColor="@color/primary">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etBudget"
+                                android:layout_width="match_parent"
+                                android:layout_height="56dp"
+                                android:hint="4000"
+                                android:inputType="numberDecimal"
+                                android:textColor="@color/text_primary"
+                                android:textSize="20sp"
+                                android:textStyle="bold" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <!-- Season Selector -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_lg"
+                            android:text="@string/ai_season_label"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/text_size_caption"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupSeason"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_xs"
+                            app:chipSpacingHorizontal="@dimen/spacing_xs"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipSpring"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:minHeight="@dimen/min_touch_target"
+                                android:text="@string/ai_season_spring" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipSummer"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:minHeight="@dimen/min_touch_target"
+                                android:text="@string/ai_season_summer" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipAutumn"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:minHeight="@dimen/min_touch_target"
+                                android:text="@string/ai_season_autumn" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipWinter"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:minHeight="@dimen/min_touch_target"
+                                android:text="@string/ai_season_winter" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <!-- Steppers Row: Days and Travelers -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_lg"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal">
+
+                            <!-- Days Stepper Card -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="@dimen/spacing_xs"
+                                android:layout_weight="1"
+                                app:cardBackgroundColor="@color/app_background"
+                                app:cardCornerRadius="@dimen/radius_md"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/divider_color"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="@dimen/spacing_sm">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/ai_days_label"
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="@dimen/text_size_micro" />
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="@dimen/spacing_xs"
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal">
+
+                                        <com.google.android.material.button.MaterialButton
+                                            android:id="@+id/btnDaysMinus"
+                                            style="@style/Widget.Material3.Button.OutlinedButton"
+                                            android:layout_width="48dp"
+                                            android:layout_height="@dimen/min_touch_target"
+                                            android:insetTop="0dp"
+                                            android:insetBottom="0dp"
+                                            android:padding="0dp"
+                                            android:text="@string/ai_stepper_minus"
+                                            android:textSize="18sp"
+                                            android:textStyle="bold"
+                                            app:cornerRadius="@dimen/radius_xs" />
+
+                                        <TextView
+                                            android:id="@+id/tvDaysValue"
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:gravity="center"
+                                            android:text="7"
+                                            android:textColor="@color/text_primary"
+                                            android:textSize="20sp"
+                                            android:textStyle="bold" />
+
+                                        <com.google.android.material.button.MaterialButton
+                                            android:id="@+id/btnDaysPlus"
+                                            style="@style/Widget.Material3.Button.OutlinedButton"
+                                            android:layout_width="48dp"
+                                            android:layout_height="@dimen/min_touch_target"
+                                            android:insetTop="0dp"
+                                            android:insetBottom="0dp"
+                                            android:padding="0dp"
+                                            android:text="@string/ai_stepper_plus"
+                                            android:textSize="18sp"
+                                            android:textStyle="bold"
+                                            app:cornerRadius="@dimen/radius_xs" />
+                                    </LinearLayout>
+
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- Travelers Stepper Card -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="@dimen/spacing_xs"
+                                android:layout_weight="1"
+                                app:cardBackgroundColor="@color/app_background"
+                                app:cardCornerRadius="@dimen/radius_md"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/divider_color"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="@dimen/spacing_sm">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/ai_travelers_label"
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="@dimen/text_size_micro" />
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="@dimen/spacing_xs"
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal">
+
+                                        <com.google.android.material.button.MaterialButton
+                                            android:id="@+id/btnTravelersMinus"
+                                            style="@style/Widget.Material3.Button.OutlinedButton"
+                                            android:layout_width="48dp"
+                                            android:layout_height="@dimen/min_touch_target"
+                                            android:insetTop="0dp"
+                                            android:insetBottom="0dp"
+                                            android:padding="0dp"
+                                            android:text="@string/ai_stepper_minus"
+                                            android:textSize="18sp"
+                                            android:textStyle="bold"
+                                            app:cornerRadius="@dimen/radius_xs" />
+
+                                        <TextView
+                                            android:id="@+id/tvTravelersValue"
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:gravity="center"
+                                            android:text="2"
+                                            android:textColor="@color/text_primary"
+                                            android:textSize="20sp"
+                                            android:textStyle="bold" />
+
+                                        <com.google.android.material.button.MaterialButton
+                                            android:id="@+id/btnTravelersPlus"
+                                            style="@style/Widget.Material3.Button.OutlinedButton"
+                                            android:layout_width="48dp"
+                                            android:layout_height="@dimen/min_touch_target"
+                                            android:insetTop="0dp"
+                                            android:insetBottom="0dp"
+                                            android:padding="0dp"
+                                            android:text="@string/ai_stepper_plus"
+                                            android:textSize="18sp"
+                                            android:textStyle="bold"
+                                            app:cornerRadius="@dimen/radius_xs" />
+                                    </LinearLayout>
+
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Primary CTA: "Get 3 ideas" Button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnGetIdeas"
+                    style="@style/Widget.TravelDesk.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="@dimen/min_touch_target"
+                    android:text="@string/ai_get_ideas_button"
+                    android:textSize="@dimen/text_size_body"
+                    android:textStyle="bold"
+                    app:cornerRadius="@dimen/radius_sm"
+                    app:icon="@drawable/ic_spark"
+                    app:iconGravity="textStart"
+                    app:iconPadding="@dimen/spacing_sm" />
+
+                <!-- Connection & 30s Wait Notice -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:gravity="center"
+                    android:text="@string/ai_connection_notice"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_size_caption" />
+
+            </LinearLayout>
+
+            <!-- 2. LOADING STATE CONTAINER (AI-07, T-08) -->
+            <LinearLayout
+                android:id="@+id/layoutLoading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="@dimen/spacing_xl"
+                android:visibility="gone"
+                tools:visibility="gone">
+
+                <ProgressBar
+                    android:id="@+id/progressBarAi"
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    android:layout_marginTop="@dimen/spacing_xl"
+                    android:indeterminateTint="@color/primary" />
+
+                <TextView
+                    android:id="@+id/tvLoadingTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_lg"
+                    android:text="@string/ai_finding_destinations_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_size_section"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvLoadingSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:gravity="center"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_size_body"
+                    tools:text="Checking tastes, season, budget and past trips for Salma Ben Ali." />
+
+                <!-- Cancel Button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCancelQuery"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xl"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="@dimen/min_touch_target"
+                    android:paddingHorizontal="@dimen/spacing_xl"
+                    android:text="@string/action_cancel"
+                    android:textColor="@color/text_secondary"
+                    app:cornerRadius="@dimen/radius_sm"
+                    app:strokeColor="@color/divider_color" />
+
+            </LinearLayout>
+
+            <!-- 3. RESULTS CONTAINER (3 Destination Cards) -->
+            <LinearLayout
+                android:id="@+id/layoutResults"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/spacing_lg"
+                android:visibility="gone"
+                tools:visibility="gone">
+
+                <!-- Summary Filter Badges -->
+                <LinearLayout
+                    android:id="@+id/layoutSummaryPills"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/spacing_md"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvSummarySeason"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/spacing_xs"
+                        android:background="@drawable/badge_ai"
+                        android:textColor="@color/badge_ai_text"
+                        android:textSize="@dimen/text_size_caption"
+                        android:textStyle="bold"
+                        tools:text="Winter" />
+
+                    <TextView
+                        android:id="@+id/tvSummaryDays"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/spacing_xs"
+                        android:background="@drawable/badge_ai"
+                        android:textColor="@color/badge_ai_text"
+                        android:textSize="@dimen/text_size_caption"
+                        android:textStyle="bold"
+                        tools:text="7 days" />
+
+                    <TextView
+                        android:id="@+id/tvSummaryTravelers"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/spacing_xs"
+                        android:background="@drawable/badge_ai"
+                        android:textColor="@color/badge_ai_text"
+                        android:textSize="@dimen/text_size_caption"
+                        android:textStyle="bold"
+                        tools:text="2 travelers" />
+
+                    <TextView
+                        android:id="@+id/tvSummaryBudget"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/badge_ai"
+                        android:textColor="@color/badge_ai_text"
+                        android:textSize="@dimen/text_size_caption"
+                        android:textStyle="bold"
+                        tools:text="4,000 TND" />
+
+                </LinearLayout>
+
+                <!-- RecyclerView for 3 Destination Recommendation Cards -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvDestinations"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    tools:itemCount="3"
+                    tools:listitem="@layout/item_destination_card" />
+
+                <!-- Disclaimer Caption -->
+                <TextView
+                    android:id="@+id/tvPriceDisclaimer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:layout_marginBottom="@dimen/spacing_lg"
+                    android:gravity="center"
+                    android:text="@string/ai_price_disclaimer"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_size_caption" />
+
+                <!-- New Search Button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnNewSearch"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="@dimen/min_touch_target"
+                    android:text="@string/action_retry"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_size_body"
+                    app:cornerRadius="@dimen/radius_sm"
+                    app:strokeColor="@color/divider_color" />
+
+            </LinearLayout>
+
+        </FrameLayout>
+    </androidx.core.widget.NestedScrollView>
+
+</LinearLayout>

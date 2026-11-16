@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/cardDestination"
+    style="@style/Widget.TravelDesk.CardView"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/spacing_md"
+    app:cardBackgroundColor="@color/surface_card"
+    app:cardCornerRadius="@dimen/radius_lg"
+    app:cardElevation="@dimen/elevation_card"
+    app:strokeColor="@color/divider_color"
+    app:strokeWidth="@dimen/card_stroke_width">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_lg">
+
+        <!-- Top Row: Airport Code, City/Country, and Estimated Price -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- Airport Code Pill -->
+            <TextView
+                android:id="@+id/tvAirportCode"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="@dimen/spacing_md"
+                android:background="@drawable/badge_airport"
+                android:gravity="center"
+                android:textColor="@color/primary"
+                android:textSize="@dimen/text_size_caption"
+                android:textStyle="bold"
+                tools:text="RAK" />
+
+            <!-- City and Country -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvDestinationCity"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_size_card_heading"
+                    android:textStyle="bold"
+                    tools:text="Marrakech" />
+
+                <TextView
+                    android:id="@+id/tvDestinationCountry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_size_caption"
+                    tools:text="Morocco" />
+            </LinearLayout>
+
+            <!-- Estimated Price -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvEstimatedPrice"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_size_card_heading"
+                    android:textStyle="bold"
+                    tools:text="2,900 TND" />
+
+                <TextView
+                    android:id="@+id/tvEstimatedSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/ai_estimated_label"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_size_micro" />
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- Reason / Personalized Match Explanation -->
+        <TextView
+            android:id="@+id/tvMatchReason"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:lineSpacingExtra="3dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/text_size_body"
+            tools:text="Riads, souks and spas suit her taste for culture and relaxation." />
+
+        <!-- Actions Row: Save and Create Trip -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_lg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- Save Action Button -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSaveSuggestion"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/spacing_sm"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="@dimen/min_touch_target"
+                android:text="@string/ai_save_button"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_size_body"
+                app:cornerRadius="@dimen/radius_sm"
+                app:icon="@drawable/ic_spark"
+                app:iconGravity="textStart"
+                app:iconPadding="@dimen/spacing_xs"
+                app:iconTint="@color/text_secondary"
+                app:strokeColor="@color/divider_color" />
+
+            <!-- Create Trip Primary Button -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCreateTrip"
+                style="@style/Widget.TravelDesk.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="@dimen/min_touch_target"
+                android:text="@string/ai_create_trip_button"
+                android:textSize="@dimen/text_size_body"
+                app:cornerRadius="@dimen/radius_sm" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>

@@ -181,7 +181,19 @@
     <string name="ai_saved_badge">Saved</string>
     <string name="ai_save_button">Save</string>
     <string name="ai_create_trip_button">Create trip</string>
-    <string name="ai_price_disclaimer">Estimated price, check with suppliers.</string>
+    <string name="ai_price_disclaimer">Prices are estimates. Check with suppliers.</string>
+    <string name="ai_error_budget_invalid">Budget must be greater than 0 TND.</string>
+    <string name="ai_error_season_required">Please select a season.</string>
+    <string name="ai_error_client_missing">Client profile not found.</string>
+    <string name="ai_error_generic">Failed to generate destination ideas. Please try again.</string>
+    <string name="ai_error_timeout">Request timed out after 30 seconds. Please check your connection and retry.</string>
+    <string name="ai_suggestion_saved">Destination idea saved.</string>
+    <string name="ai_summary_days">%1$d days</string>
+    <string name="ai_summary_travelers_single">1 traveler</string>
+    <string name="ai_summary_travelers_multiple">%1$d travelers</string>
+    <string name="ai_summary_budget">%1$s TND</string>
+    <string name="ai_stepper_minus">−</string>
+    <string name="ai_stepper_plus">+</string>
 
     <!-- Account & Settings -->
     <string name="account_title">Account</string>
