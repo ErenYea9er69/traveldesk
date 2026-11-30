@@ -138,21 +138,44 @@ public class ClientRepositoryImpl implements ClientRepository {
                 .whereEqualTo("agentId", agentId)
                 .orderBy("fullName", Query.Direction.ASCENDING)
                 .get()
+                .onSuccessTask(querySnapshot -> Tasks.forResult(mapClientsSnapshot(querySnapshot)));
+    }
+
+    @Override
+    public Task<List<Client>> getClientsUnorderedFallback() {
+        String agentId = authRepository.getCurrentAgentId();
+        if (agentId == null) {
+            return Tasks.forException(new IllegalStateException("User is not authenticated."));
+        }
+
+        return firestore.collection(COLLECTION_CLIENTS)
+                .whereEqualTo("agentId", agentId)
+                .get()
                 .onSuccessTask(querySnapshot -> {
-                    List<Client> clients = new ArrayList<>();
-                    if (querySnapshot != null) {
-                        for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
-                            Client client = doc.toObject(Client.class);
-                            if (client != null) {
-                                if (client.getId() == null) {
-                                    client.setId(doc.getId());
-                                }
-                                clients.add(client);
-                            }
-                        }
-                    }
+                    List<Client> clients = mapClientsSnapshot(querySnapshot);
+                    clients.sort((a, b) -> {
+                        String nameA = a.getFullName() != null ? a.getFullName() : "";
+                        String nameB = b.getFullName() != null ? b.getFullName() : "";
+                        return nameA.compareToIgnoreCase(nameB);
+                    });
                     return Tasks.forResult(clients);
                 });
+    }
+
+    private List<Client> mapClientsSnapshot(QuerySnapshot querySnapshot) {
+        List<Client> clients = new ArrayList<>();
+        if (querySnapshot != null) {
+            for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
+                Client client = doc.toObject(Client.class);
+                if (client != null) {
+                    if (client.getId() == null) {
+                        client.setId(doc.getId());
+                    }
+                    clients.add(client);
+                }
+            }
+        }
+        return clients;
     }
 
     @Override
@@ -162,15 +185,23 @@ public class ClientRepositoryImpl implements ClientRepository {
             return Tasks.forException(new IllegalStateException("User is not authenticated."));
         }
 
-        return getClients().onSuccessTask(clients ->
-                firestore.collection(COLLECTION_TRIPS)
-                        .whereEqualTo("agentId", agentId)
-                        .get()
-                        .onSuccessTask(tripsSnapshot -> {
-                            List<ClientWithStats> stats = combineClientsWithTripCounts(clients, tripsSnapshot);
-                            return Tasks.forResult(stats);
-                        })
-        );
+        return getClients().continueWithTask(clientsTask -> {
+            if (clientsTask.isSuccessful()) {
+                return combineClientsWithTripsTask(agentId, clientsTask.getResult());
+            }
+            return getClientsUnorderedFallback().onSuccessTask(clients ->
+                    combineClientsWithTripsTask(agentId, clients));
+        });
+    }
+
+    private Task<List<ClientWithStats>> combineClientsWithTripsTask(String agentId, List<Client> clients) {
+        return firestore.collection(COLLECTION_TRIPS)
+                .whereEqualTo("agentId", agentId)
+                .get()
+                .onSuccessTask(tripsSnapshot -> {
+                    List<ClientWithStats> stats = combineClientsWithTripCounts(clients, tripsSnapshot);
+                    return Tasks.forResult(stats);
+                });
     }
 
     @Override
@@ -282,9 +313,23 @@ public class ClientRepositoryImpl implements ClientRepository {
         Map<String, Integer> tripCountMap = new HashMap<>();
         if (tripsSnapshot != null) {
             for (DocumentSnapshot tripDoc : tripsSnapshot.getDocuments()) {
-                String clientId = tripDoc.getString("clientId");
-                if (clientId != null && !clientId.isEmpty()) {
-                    tripCountMap.put(clientId, tripCountMap.getOrDefault(clientId, 0) + 1);
+                java.util.LinkedHashSet<String> participants = new java.util.LinkedHashSet<>();
+                Object rawList = tripDoc.get("participantIds");
+                if (rawList instanceof List<?>) {
+                    for (Object obj : (List<?>) rawList) {
+                        if (obj != null && !obj.toString().trim().isEmpty()) {
+                            participants.add(obj.toString().trim());
+                        }
+                    }
+                }
+                if (participants.isEmpty()) {
+                    String clientId = tripDoc.getString("clientId");
+                    if (clientId != null && !clientId.isEmpty()) {
+                        participants.add(clientId);
+                    }
+                }
+                for (String cid : participants) {
+                    tripCountMap.put(cid, tripCountMap.getOrDefault(cid, 0) + 1);
                 }
             }
         }

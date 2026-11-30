@@ -115,20 +115,25 @@ public class ClientTripsAdapter extends RecyclerView.Adapter<ClientTripsAdapter.
                 binding.tvTripStatus.setBackgroundResource(R.drawable.badge_confirmed);
                 binding.tvTripStatus.setTextColor(ContextCompat.getColor(context, R.color.badge_confirmed_text));
             } else if (status == TripStatus.COMPLETED) {
-                binding.tvTripStatus.setText(R.string.trip_completed_badge);
-                binding.tvTripStatus.setBackgroundResource(R.drawable.badge_pending);
-                binding.tvTripStatus.setTextColor(ContextCompat.getColor(context, R.color.badge_pending_text));
+                binding.tvTripStatus.setText("Trip Done");
+                binding.tvTripStatus.setBackgroundResource(R.drawable.badge_confirmed);
+                binding.tvTripStatus.setTextColor(ContextCompat.getColor(context, R.color.badge_confirmed_text));
             } else {
                 binding.tvTripStatus.setText(R.string.trip_pending_badge);
                 binding.tvTripStatus.setBackgroundResource(R.drawable.badge_pending);
                 binding.tvTripStatus.setTextColor(ContextCompat.getColor(context, R.color.badge_pending_text));
             }
 
-            // 5. Payment Progress Bar
-            BigDecimal totalPrice = (trip != null && trip.getTotalPrice() != null)
-                    ? trip.getTotalPrice() : BigDecimal.ZERO;
-            BigDecimal paidAmount = (trip != null && trip.getPaidAmount() != null)
-                    ? trip.getPaidAmount() : BigDecimal.ZERO;
+            // 5. Payment Progress Bar (handles single and multi-traveler trips)
+            BigDecimal remaining = item.getRemainingBalance() != null
+                    ? item.getRemainingBalance() : BigDecimal.ZERO;
+            BigDecimal totalPrice = BigDecimal.ZERO;
+            if (trip != null) {
+                totalPrice = trip.getEffectiveParticipantIds().size() > 1
+                        ? trip.getEffectiveUnitPrice()
+                        : (trip.getTotalPrice() != null ? trip.getTotalPrice() : BigDecimal.ZERO);
+            }
+            BigDecimal paidAmount = totalPrice.subtract(remaining).max(BigDecimal.ZERO);
 
             int progressPercent = 0;
             if (totalPrice.compareTo(BigDecimal.ZERO) > 0) {
@@ -144,8 +149,6 @@ public class ClientTripsAdapter extends RecyclerView.Adapter<ClientTripsAdapter.
             binding.tvPaidAmount.setText(context.getString(R.string.trip_paid_of_total_format, paidStr, totalStr));
 
             // 7. Remaining Balance & Late Tag: e.g. "2,000 left · Late"
-            BigDecimal remaining = item.getRemainingBalance() != null
-                    ? item.getRemainingBalance() : BigDecimal.ZERO;
             String remainingStr = formatCurrencyNumber(remaining);
 
             if (item.isLate()) {

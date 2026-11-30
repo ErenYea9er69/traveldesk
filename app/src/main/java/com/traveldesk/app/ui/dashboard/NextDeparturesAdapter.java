@@ -104,7 +104,11 @@ public class NextDeparturesAdapter extends RecyclerView.Adapter<NextDeparturesAd
             binding.tvRemainingBalance.setText(formatCurrency(item.getRemainingBalance()));
 
             // Status badge pill
-            if (item.isLate()) {
+            if (trip != null && trip.getStatus() == TripStatus.COMPLETED) {
+                binding.tvStatusBadge.setText("Trip Done");
+                binding.tvStatusBadge.setBackgroundResource(R.drawable.badge_confirmed);
+                binding.tvStatusBadge.setTextColor(ContextCompat.getColor(itemView.getContext(), R.color.badge_confirmed_text));
+            } else if (item.isLate()) {
                 binding.tvStatusBadge.setText(R.string.trip_late_badge);
                 binding.tvStatusBadge.setBackgroundResource(R.drawable.badge_late);
                 binding.tvStatusBadge.setTextColor(ContextCompat.getColor(itemView.getContext(), R.color.badge_late_text));

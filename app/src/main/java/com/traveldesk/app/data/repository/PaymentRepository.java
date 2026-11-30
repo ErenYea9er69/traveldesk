@@ -31,6 +31,13 @@ public interface PaymentRepository {
     Task<String> logPaymentTransaction(String tripId, BigDecimal amount, PaymentMethod method, Date date);
 
     /**
+     * Client-attributed payment transaction assigning the installment to a specific traveler on the trip.
+     */
+    default Task<String> logPaymentTransaction(String tripId, String clientId, BigDecimal amount, PaymentMethod method, Date date) {
+        return logPaymentTransaction(tripId, amount, method, date);
+    }
+
+    /**
      * Executes an atomic Firestore transaction to delete an installment (PAY-07).
      * Reverts Trip paidAmount and re-evaluates Trip status (e.g. reverts from CONFIRMED
      * to PENDING if paid amount drops below 30% per BR-04).

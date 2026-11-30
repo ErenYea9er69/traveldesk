@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "808635212593",
+    "project_id": "traveldesk-67651",
+    "storage_bucket": "traveldesk-67651.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:808635212593:android:be870d9a65068405660610",
+        "android_client_info": {
+          "package_name": "com.traveldesk.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBYrO3Xmnf6YFdB8PEvNz4KvEGawcxGzLM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

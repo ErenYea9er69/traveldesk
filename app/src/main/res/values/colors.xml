@@ -1,52 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brand Primary -->
-    <color name="primary">#3B5BFF</color>
-    <color name="primary_variant">#2E47D1</color>
-    <color name="primary_tint">#E8ECFF</color>
-    <color name="primary_border">#C9D2FF</color>
-    <color name="primary_dark">#1A2F80</color>
+    <!-- Brand Primary (Clean, High-Trust Modern Royal Blue) -->
+    <color name="primary">#2563EB</color>
+    <color name="primary_variant">#1D4ED8</color>
+    <color name="primary_tint">#EFF6FF</color>
+    <color name="primary_border">#BFDBFE</color>
+    <color name="primary_dark">#1E40AF</color>
 
-    <!-- Dark Surfaces -->
-    <color name="dark_surface">#0B1220</color>
-    <color name="dark_surface_card">#141E33</color>
-    <color name="dark_surface_subtle">#16213A</color>
-
-    <!-- Light Backgrounds and Surfaces -->
-    <color name="app_background">#F1F3F9</color>
+    <!-- Light Backgrounds and Surfaces (Unified Light Mode) -->
+    <color name="app_background">#F8FAFC</color>
     <color name="surface_card">#FFFFFF</color>
-    <color name="divider_color">#E3E7F0</color>
-    <color name="surface_subtle">#DCE1EC</color>
+    <color name="surface_subtle">#F1F5F9</color>
+    <color name="divider_color">#E2E8F0</color>
 
-    <!-- Typography Colors -->
-    <color name="text_primary">#0B1220</color>
-    <color name="text_secondary">#44506A</color>
-    <color name="text_muted">#5A6478</color>
-    <color name="text_muted_light">#A3AEC5</color>
+    <!-- Legacy Dark Surfaces redirected to Clean Light Surfaces -->
+    <color name="dark_surface">#FFFFFF</color>
+    <color name="dark_surface_card">#FFFFFF</color>
+    <color name="dark_surface_subtle">#F1F5F9</color>
+
+    <!-- Typography Colors (Slate Scale - High Contrast, Strict WCAG AAA/AA) -->
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#334155</color>
+    <color name="text_muted">#64748B</color>
+    <color name="text_muted_light">#94A3B8</color>
     <color name="text_white">#FFFFFF</color>
 
     <!-- Status Badges & Accents -->
     <!-- Confirmed / Success -->
-    <color name="badge_confirmed_bg">#DDF5EC</color>
-    <color name="badge_confirmed_text">#0B6B4D</color>
+    <color name="badge_confirmed_bg">#DCFCE7</color>
+    <color name="badge_confirmed_text">#15803D</color>
+    <color name="badge_confirmed_border">#BBF7D0</color>
 
     <!-- Late / Overdue Warning -->
-    <color name="badge_late_bg">#FDF0D5</color>
-    <color name="badge_late_text">#A8470F</color>
-    <color name="badge_late_border">#F5D6A3</color>
+    <color name="badge_late_bg">#FEF3C7</color>
+    <color name="badge_late_text">#B45309</color>
+    <color name="badge_late_border">#FDE68A</color>
 
     <!-- Pending / Neutral -->
-    <color name="badge_pending_bg">#E3E7F0</color>
-    <color name="badge_pending_text">#5A6478</color>
+    <color name="badge_pending_bg">#F1F5F9</color>
+    <color name="badge_pending_text">#475569</color>
+    <color name="badge_pending_border">#E2E8F0</color>
 
     <!-- Danger / Error / Overpayment -->
-    <color name="badge_error_bg">#FEE9E7</color>
-    <color name="badge_error_text">#B42318</color>
-    <color name="badge_error_border">#FECDCA</color>
+    <color name="badge_error_bg">#FEE2E2</color>
+    <color name="badge_error_text">#B91C1C</color>
+    <color name="badge_error_border">#FECACA</color>
 
     <!-- AI Accent / Discovery -->
-    <color name="badge_ai_bg">#F3E8FF</color>
-    <color name="badge_ai_text">#6B2FB3</color>
+    <color name="badge_ai_bg">#F5F3FF</color>
+    <color name="badge_ai_text">#7C3AED</color>
+    <color name="badge_ai_border">#DDD6FE</color>
 
     <!-- Material Theme Mappings -->
     <color name="md_theme_primary">@color/primary</color>

@@ -22,6 +22,8 @@ import java.util.List;
 public class AddEditClientActivity extends AppCompatActivity {
 
     public static final String EXTRA_CLIENT_ID = "extra_client_id";
+    public static final String EXTRA_CREATED_CLIENT_ID = "extra_created_client_id";
+    public static final String EXTRA_CREATED_CLIENT_NAME = "extra_created_client_name";
 
     private ActivityAddEditClientBinding binding;
     private AddEditClientViewModel viewModel;
@@ -89,7 +91,14 @@ public class AddEditClientActivity extends AppCompatActivity {
             if (state.isSaved()) {
                 String successMsg = state.isEditMode() ? "Client updated." : "Client created.";
                 Toast.makeText(this, successMsg, Toast.LENGTH_SHORT).show();
-                setResult(RESULT_OK);
+                android.content.Intent result = new android.content.Intent();
+                if (viewModel.getLastSavedClientId() != null) {
+                    result.putExtra(EXTRA_CREATED_CLIENT_ID, viewModel.getLastSavedClientId());
+                }
+                if (viewModel.getLastSavedClientName() != null) {
+                    result.putExtra(EXTRA_CREATED_CLIENT_NAME, viewModel.getLastSavedClientName());
+                }
+                setResult(RESULT_OK, result);
                 finish();
             }
         });

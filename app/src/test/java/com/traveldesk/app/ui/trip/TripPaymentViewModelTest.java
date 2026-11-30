@@ -378,4 +378,176 @@ public class TripPaymentViewModelTest {
 
         verify(mockTripRepository, never()).saveTrip(any());
     }
+
+    // =========================================================================
+    // 5. Trip Client Reassignment & Edit Overload
+    // =========================================================================
+
+    @Test
+    public void reassignTripClient_validClientId_updatesTripClientAndRunsCallback() {
+        Trip trip = createSampleTrip(new BigDecimal("3000.000"), new BigDecimal("1000.000"), 20);
+        Task<Trip> tripTask = createSuccessfulTask(trip);
+        Task<List<Payment>> paymentsTask = createSuccessfulTask(Collections.emptyList());
+        Task<Void> updateTask = createSuccessfulTask(null);
+
+        when(mockTripRepository.getTripById(TRIP_ID)).thenReturn(tripTask);
+        when(mockPaymentRepository.getPaymentsByTripId(TRIP_ID)).thenReturn(paymentsTask);
+        viewModel.loadTripDetails(TRIP_ID);
+
+        when(mockTripRepository.updateTrip(any())).thenReturn(updateTask);
+        final boolean[] callbackRan = {false};
+
+        viewModel.reassignTripClient("client_new_99", () -> callbackRan[0] = true);
+
+        assertTrue(callbackRan[0]);
+        verify(mockTripRepository).updateTrip(org.mockito.ArgumentMatchers.argThat(
+                updated -> "client_new_99".equals(updated.getClientId()) && TRIP_ID.equals(updated.getId())));
+    }
+
+    @Test
+    public void reassignTripClient_blankClientId_setsErrorAndSkipsUpdate() {
+        Trip trip = createSampleTrip(new BigDecimal("3000.000"), new BigDecimal("1000.000"), 20);
+        Task<Trip> tripTask = createSuccessfulTask(trip);
+        Task<List<Payment>> paymentsTask = createSuccessfulTask(Collections.emptyList());
+
+        when(mockTripRepository.getTripById(TRIP_ID)).thenReturn(tripTask);
+        when(mockPaymentRepository.getPaymentsByTripId(TRIP_ID)).thenReturn(paymentsTask);
+        viewModel.loadTripDetails(TRIP_ID);
+
+        viewModel.reassignTripClient("   ", () -> {});
+
+        TripPaymentUiState state = viewModel.getUiState().getValue();
+        assertNotNull(state);
+        assertEquals("Please select a valid client.", state.getErrorMessage());
+        verify(mockTripRepository, never()).updateTrip(any());
+    }
+
+    @Test
+    public void updateTrip_withNewClientId_persistsUpdatedClientAndDetails() {
+        Trip trip = createSampleTrip(new BigDecimal("3000.000"), new BigDecimal("1000.000"), 20);
+        Task<Trip> tripTask = createSuccessfulTask(trip);
+        Task<List<Payment>> paymentsTask = createSuccessfulTask(Collections.emptyList());
+        Task<Void> updateTask = createSuccessfulTask(null);
+
+        when(mockTripRepository.getTripById(TRIP_ID)).thenReturn(tripTask);
+        when(mockPaymentRepository.getPaymentsByTripId(TRIP_ID)).thenReturn(paymentsTask);
+        viewModel.loadTripDetails(TRIP_ID);
+
+        when(mockTripRepository.updateTrip(any())).thenReturn(updateTask);
+        Date dep = new Date(System.currentTimeMillis() + 15L * ONE_DAY_MS);
+        Date ret = new Date(System.currentTimeMillis() + 22L * ONE_DAY_MS);
+        final boolean[] updatedCallback = {false};
+
+        viewModel.updateTrip("client_changed", "Italy", "Rome", dep, ret, "3500.000", () -> updatedCallback[0] = true);
+
+        assertTrue(updatedCallback[0]);
+        verify(mockTripRepository).updateTrip(org.mockito.ArgumentMatchers.argThat(
+                updated -> "client_changed".equals(updated.getClientId())
+                        && "Italy".equals(updated.getCountry())
+                        && "Rome".equals(updated.getCity())));
+    }
+
+    // =========================================================================
+    // 6. Multi-Traveler Capacity & Duplicate Prevention
+    // =========================================================================
+
+    @Test
+    public void addTravelerToTrip_rejectsDuplicateClient() {
+        Trip trip = createSampleTrip(new BigDecimal("3000.000"), new BigDecimal("1000.000"), 20);
+        trip.setMaxTravelers(5);
+        trip.setParticipantIds(java.util.Collections.singletonList(CLIENT_ID));
+        Task<Trip> tripTask = createSuccessfulTask(trip);
+        Task<List<Payment>> paymentsTask = createSuccessfulTask(Collections.emptyList());
+
+        when(mockTripRepository.getTripById(TRIP_ID)).thenReturn(tripTask);
+        when(mockPaymentRepository.getPaymentsByTripId(TRIP_ID)).thenReturn(paymentsTask);
+        viewModel.loadTripDetails(TRIP_ID);
+
+        viewModel.addTravelerToTrip(CLIENT_ID);
+
+        TripPaymentUiState state = viewModel.getUiState().getValue();
+        assertNotNull(state);
+        assertEquals("This client is already added to this trip.", state.getErrorMessage());
+        verify(mockTripRepository, never()).addParticipantToTrip(any(), any());
+    }
+
+    @Test
+    public void addTravelerToTrip_rejectsWhenAtMaxCapacity() {
+        Trip trip = createSampleTrip(new BigDecimal("3000.000"), new BigDecimal("1000.000"), 20);
+        trip.setMaxTravelers(1);
+        trip.setParticipantIds(java.util.Collections.singletonList(CLIENT_ID));
+        Task<Trip> tripTask = createSuccessfulTask(trip);
+        Task<List<Payment>> paymentsTask = createSuccessfulTask(Collections.emptyList());
+
+        when(mockTripRepository.getTripById(TRIP_ID)).thenReturn(tripTask);
+        when(mockPaymentRepository.getPaymentsByTripId(TRIP_ID)).thenReturn(paymentsTask);
+        viewModel.loadTripDetails(TRIP_ID);
+
+        viewModel.addTravelerToTrip("client_second");
+
+        TripPaymentUiState state = viewModel.getUiState().getValue();
+        assertNotNull(state);
+        assertEquals("Trip is full (max 1 travelers).", state.getErrorMessage());
+        verify(mockTripRepository, never()).addParticipantToTrip(any(), any());
+    }
+
+    @Test
+    public void addTravelerToTrip_validCapacityAndUniqueClient_callsRepository() {
+        Trip trip = createSampleTrip(new BigDecimal("3000.000"), new BigDecimal("1000.000"), 20);
+        trip.setMaxTravelers(3);
+        trip.setParticipantIds(java.util.Collections.singletonList(CLIENT_ID));
+        Task<Trip> tripTask = createSuccessfulTask(trip);
+        Task<List<Payment>> paymentsTask = createSuccessfulTask(Collections.emptyList());
+        Task<Void> addTask = createSuccessfulTask(null);
+
+        when(mockTripRepository.getTripById(TRIP_ID)).thenReturn(tripTask);
+        when(mockPaymentRepository.getPaymentsByTripId(TRIP_ID)).thenReturn(paymentsTask);
+        when(mockTripRepository.addParticipantToTrip(TRIP_ID, "client_second")).thenReturn(addTask);
+
+        viewModel.loadTripDetails(TRIP_ID);
+        viewModel.addTravelerToTrip("client_second");
+
+        verify(mockTripRepository).addParticipantToTrip(TRIP_ID, "client_second");
+    }
+
+    @Test
+    public void updateTrip_maxTravelersBelowEnrolledCount_setsError() {
+        Trip trip = createSampleTrip(new BigDecimal("6000.000"), new BigDecimal("1000.000"), 20);
+        trip.setUnitPrice(new BigDecimal("3000.000"));
+        trip.setMaxTravelers(4);
+        trip.setParticipantIds(java.util.Arrays.asList(CLIENT_ID, "client_2"));
+        Task<Trip> tripTask = createSuccessfulTask(trip);
+        Task<List<Payment>> paymentsTask = createSuccessfulTask(Collections.emptyList());
+
+        when(mockTripRepository.getTripById(TRIP_ID)).thenReturn(tripTask);
+        when(mockPaymentRepository.getPaymentsByTripId(TRIP_ID)).thenReturn(paymentsTask);
+        viewModel.loadTripDetails(TRIP_ID);
+
+        Date dep = new Date(System.currentTimeMillis() + 15L * ONE_DAY_MS);
+        Date ret = new Date(System.currentTimeMillis() + 22L * ONE_DAY_MS);
+        viewModel.updateTrip(null, "Turkey", "Istanbul", dep, ret, "3000", "1", () -> {});
+
+        TripPaymentUiState state = viewModel.getUiState().getValue();
+        assertNotNull(state);
+        assertEquals("Max people cannot be less than 2 enrolled travelers.", state.getErrorMessage());
+        verify(mockTripRepository, never()).updateTrip(any());
+    }
+
+    @Test
+    public void toggleTripDone_marksTripCompletedAndPersists() {
+        Trip trip = createSampleTrip(new BigDecimal("3000.000"), new BigDecimal("3000.000"), 20);
+        Task<Trip> tripTask = createSuccessfulTask(trip);
+        Task<List<Payment>> paymentsTask = createSuccessfulTask(Collections.emptyList());
+        Task<Void> updateTask = createSuccessfulTask(null);
+
+        when(mockTripRepository.getTripById(TRIP_ID)).thenReturn(tripTask);
+        when(mockPaymentRepository.getPaymentsByTripId(TRIP_ID)).thenReturn(paymentsTask);
+        when(mockTripRepository.updateTrip(any())).thenReturn(updateTask);
+
+        viewModel.loadTripDetails(TRIP_ID);
+        viewModel.toggleTripDone();
+
+        verify(mockTripRepository).updateTrip(org.mockito.ArgumentMatchers.argThat(
+                updated -> updated.isManuallyCompleted() && updated.getStatus() == TripStatus.COMPLETED));
+    }
 }

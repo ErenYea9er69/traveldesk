@@ -350,7 +350,7 @@ public class TripAndPaymentRepositoryTest {
 
         @SuppressWarnings("unchecked")
         Task<Void> mockSetTask = mock(Task.class);
-        when(mockTripDocRef.set(any(Trip.class))).thenReturn(mockSetTask);
+        when(mockTripDocRef.set(any(Map.class))).thenReturn(mockSetTask);
 
         @SuppressWarnings("unchecked")
         Task<String> mockReturnTask = mock(Task.class);
@@ -368,7 +368,7 @@ public class TripAndPaymentRepositoryTest {
         assertNotNull(trip.getCreatedAt());
         assertEquals(0, BigDecimal.ZERO.compareTo(trip.getPaidAmount()));
         assertEquals(TripStatus.PENDING, trip.getStatus());
-        verify(mockTripDocRef, times(1)).set(trip);
+        verify(mockTripDocRef, times(1)).set(any(Map.class));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<SuccessContinuation<Void, String>> captor = ArgumentCaptor.forClass(SuccessContinuation.class);
@@ -383,7 +383,7 @@ public class TripAndPaymentRepositoryTest {
     @Test
     public void testUpdateTrip_success() {
         when(mockAuthRepository.getCurrentAgentId()).thenReturn(TEST_AGENT_ID);
-        when(mockTripDocRef.set(any(Trip.class))).thenReturn(Tasks.forResult(null));
+        when(mockTripDocRef.set(any(Map.class))).thenReturn(Tasks.forResult(null));
 
         Trip trip = createValidTrip();
         trip.setId(TEST_TRIP_ID);
@@ -393,7 +393,7 @@ public class TripAndPaymentRepositoryTest {
         assertNotNull(task);
         assertTrue(task.isSuccessful());
         assertEquals(TripStatus.CONFIRMED, trip.getStatus());
-        verify(mockTripDocRef, times(1)).set(trip);
+        verify(mockTripDocRef, times(1)).set(any(Map.class));
     }
 
     // =========================================================================
@@ -663,24 +663,25 @@ public class TripAndPaymentRepositoryTest {
         assertTrue(task.isSuccessful());
         assertEquals(TEST_PAYMENT_ID, task.getResult());
 
-        // Verify Payment document written
-        ArgumentCaptor<Payment> paymentCaptor = ArgumentCaptor.forClass(Payment.class);
+        // Verify Payment document written as Firestore-safe Map
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> paymentCaptor = ArgumentCaptor.forClass(Map.class);
         verify(mockTransaction, times(1)).set(eq(mockPaymentDocRef), paymentCaptor.capture());
-        Payment savedPayment = paymentCaptor.getValue();
-        assertEquals(TEST_PAYMENT_ID, savedPayment.getId());
-        assertEquals(TEST_AGENT_ID, savedPayment.getAgentId());
-        assertEquals(TEST_CLIENT_ID, savedPayment.getClientId());
-        assertEquals(TEST_TRIP_ID, savedPayment.getTripId());
-        assertEquals(0, new BigDecimal("500.000").compareTo(savedPayment.getAmount()));
-        assertEquals(PaymentMethod.CARD, savedPayment.getMethod());
+        Map<String, Object> savedPayment = paymentCaptor.getValue();
+        assertEquals(TEST_PAYMENT_ID, savedPayment.get("id"));
+        assertEquals(TEST_AGENT_ID, savedPayment.get("agentId"));
+        assertEquals(TEST_CLIENT_ID, savedPayment.get("clientId"));
+        assertEquals(TEST_TRIP_ID, savedPayment.get("tripId"));
+        assertEquals(500.0, (Double) savedPayment.get("amount"), 0.001);
+        assertEquals("card", savedPayment.get("method"));
 
-        // Verify Trip updated with newPaid and CONFIRMED status
+        // Verify Trip updated with newPaid (Double) and confirmed status
         verify(mockTransaction, times(1)).update(
                 eq(mockTripDocRef),
                 eq("paidAmount"),
-                eq(new BigDecimal("1000.000")),
+                eq(1000.0),
                 eq("status"),
-                eq(TripStatus.CONFIRMED.name())
+                eq("confirmed")
         );
     }
 
@@ -729,9 +730,9 @@ public class TripAndPaymentRepositoryTest {
         verify(mockTransaction, times(1)).update(
                 eq(mockTripDocRef),
                 eq("paidAmount"),
-                eq(new BigDecimal("500.000")),
+                eq(500.0),
                 eq("status"),
-                eq(TripStatus.PENDING.name())
+                eq("pending")
         );
         verify(mockTransaction, times(1)).delete(mockPaymentDocRef);
     }
@@ -868,6 +869,22 @@ public class TripAndPaymentRepositoryTest {
         } catch (Exception e) {
             fail("Exception during test: " + e.getMessage());
         }
+    }
+
+    @Test
+    public void testMultiCityTrip_persistsCitiesListAndPrimaryCity() {
+        Trip trip = createValidTrip();
+        trip.setCountry("Italy");
+        trip.setCities(Arrays.asList("Rome", "Milan", "rome", "Venice"));
+
+        assertEquals(Arrays.asList("Rome", "Milan", "Venice"), trip.getEffectiveCities());
+        assertEquals("Rome, Milan, Venice", trip.getCity());
+        assertEquals("Rome", trip.getPrimaryCity());
+        assertNull(TripValidator.validateExistingTrip(trip));
+
+        Map<String, Object> firestoreMap = TripRepositoryImpl.toFirestoreMap(trip);
+        assertEquals("Rome, Milan, Venice", firestoreMap.get("city"));
+        assertEquals(Arrays.asList("Rome", "Milan", "Venice"), firestoreMap.get("cities"));
     }
 
     // =========================================================================

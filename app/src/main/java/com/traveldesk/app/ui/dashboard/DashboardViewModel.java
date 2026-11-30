@@ -126,6 +126,11 @@ public class DashboardViewModel extends ViewModel {
         authRepository.logout();
     }
 
+    @Nullable
+    public com.traveldesk.app.domain.model.Agent getCurrentAgent() {
+        return authRepository.getCurrentAgent();
+    }
+
     /**
      * Aggregates dashboard data from all repositories (DSH-01 to DSH-05, EXT-01).
      */
@@ -185,9 +190,25 @@ public class DashboardViewModel extends ViewModel {
                 }
                 checkAndPublish.run();
             }).addOnFailureListener(e -> {
-                anyFailed[0] = true;
-                if (firstError[0] == null) firstError[0] = e.getMessage();
-                checkAndPublish.run();
+                Task<List<Client>> fallbackTask = clientRepository.getClientsUnorderedFallback();
+                if (fallbackTask != null && fallbackTask != clientTask) {
+                    fallbackTask.addOnSuccessListener(fallbackClients -> {
+                        if (fallbackClients != null) {
+                            clientsHolder[0] = fallbackClients;
+                        }
+                        checkAndPublish.run();
+                    }).addOnFailureListener(fallbackErr -> {
+                        anyFailed[0] = true;
+                        if (firstError[0] == null && fallbackErr != null) {
+                            firstError[0] = fallbackErr.getMessage();
+                        }
+                        checkAndPublish.run();
+                    });
+                } else {
+                    anyFailed[0] = true;
+                    if (firstError[0] == null && e != null) firstError[0] = e.getMessage();
+                    checkAndPublish.run();
+                }
             });
         } else {
             checkAndPublish.run();
@@ -312,9 +333,13 @@ public class DashboardViewModel extends ViewModel {
             boolean isLate = TripCalculator.isTripLate(trip.getDepartureDate(), remaining, now);
             String clientName = clientNamesById.get(trip.getClientId());
             if (clientName == null || clientName.trim().isEmpty()) {
-                clientName = "Client";
+                clientName = "Traveler";
             }
-            String iataCode = IataCodeHelper.getIataCode(trip.getCity());
+            int extraCount = trip.getEffectiveParticipantIds().size() - 1;
+            if (extraCount > 0) {
+                clientName = clientName + " (+" + extraCount + ")";
+            }
+            String iataCode = IataCodeHelper.getIataCode(trip.getPrimaryCity());
 
             TripWithDetails details = new TripWithDetails(trip, remaining, isLate, 0, clientName, iataCode);
             departures.add(details);

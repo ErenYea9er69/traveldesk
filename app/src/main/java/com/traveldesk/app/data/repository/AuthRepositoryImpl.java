@@ -90,6 +90,19 @@ public class AuthRepositoryImpl implements AuthRepository {
     }
 
     @Override
+    public Task<Agent> updateAgentName(String fullName) {
+        FirebaseUser user = firebaseAuth.getCurrentUser();
+        if (user == null) {
+            return Tasks.forException(new IllegalStateException("No authenticated user."));
+        }
+        UserProfileChangeRequest profileUpdates = new UserProfileChangeRequest.Builder()
+                .setDisplayName(fullName != null ? fullName.trim() : "")
+                .build();
+        return user.updateProfile(profileUpdates)
+                .onSuccessTask(aVoid -> Tasks.forResult(new Agent(user.getUid(), user.getEmail(), user.getDisplayName())));
+    }
+
+    @Override
     public boolean isUserLoggedIn() {
         return firebaseAuth.getCurrentUser() != null;
     }

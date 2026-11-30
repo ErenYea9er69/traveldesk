@@ -54,7 +54,7 @@ public final class TripValidator {
         if (trip.getCountry() == null || trip.getCountry().trim().isEmpty()) {
             return ERROR_COUNTRY_REQUIRED;
         }
-        if (trip.getCity() == null || trip.getCity().trim().isEmpty()) {
+        if (trip.getEffectiveCities().isEmpty()) {
             return ERROR_CITY_REQUIRED;
         }
         if (trip.getTotalPrice() == null || trip.getTotalPrice().compareTo(BigDecimal.ZERO) <= 0) {
@@ -76,6 +76,9 @@ public final class TripValidator {
             if (trip.getPaidAmount().compareTo(trip.getTotalPrice()) > 0) {
                 return ERROR_PAID_EXCEEDS_TOTAL;
             }
+        }
+        if (trip.getEffectiveParticipantIds().size() > trip.getMaxTravelers()) {
+            return "Number of travelers exceeds trip max capacity.";
         }
         return null;
     }

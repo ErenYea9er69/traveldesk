@@ -15,6 +15,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +55,11 @@ public class PaymentRepositoryImpl implements PaymentRepository {
 
     @Override
     public Task<String> logPaymentTransaction(String tripId, BigDecimal amount, PaymentMethod method, Date date) {
+        return logPaymentTransaction(tripId, null, amount, method, date);
+    }
+
+    @Override
+    public Task<String> logPaymentTransaction(String tripId, String targetClientId, BigDecimal amount, PaymentMethod method, Date date) {
         String agentId = authRepository.getCurrentAgentId();
         if (agentId == null) {
             return Tasks.forException(new IllegalStateException("User is not authenticated."));
@@ -92,25 +98,56 @@ public class PaymentRepositoryImpl implements PaymentRepository {
             BigDecimal totalPrice = parseBigDecimal(tripDoc.get("totalPrice"));
             BigDecimal paidAmount = parseBigDecimal(tripDoc.get("paidAmount"));
             Date returnDate = tripDoc.getDate("returnDate");
-            String clientId = tripDoc.getString("clientId");
+            String primaryClientId = tripDoc.getString("clientId");
+            String resolvedClientId = (targetClientId != null && !targetClientId.trim().isEmpty())
+                    ? targetClientId.trim()
+                    : primaryClientId;
 
             BigDecimal remainingBalance = TripCalculator.calculateRemainingBalance(totalPrice, paidAmount);
             if (normalizedAmount.compareTo(remainingBalance) > 0) {
                 throw new IllegalArgumentException("Amount exceeds remaining balance of " + remainingBalance + " TND");
             }
 
+            // Enforce per-traveler share cap when paying explicitly as an enrolled participant
+            Map<String, Double> paidByClient = parsePaidByClientMap(tripDoc.get("paidByClient"));
+            if (targetClientId != null && !targetClientId.trim().isEmpty()) {
+                BigDecimal unitPrice = tripDoc.get("unitPrice") != null
+                        ? parseBigDecimal(tripDoc.get("unitPrice"))
+                        : totalPrice;
+                BigDecimal clientPaidBefore = paidByClient.containsKey(resolvedClientId)
+                        ? BigDecimal.valueOf(paidByClient.get(resolvedClientId)).setScale(TripCalculator.SCALE, TripCalculator.ROUNDING_MODE)
+                        : ((resolvedClientId.equals(primaryClientId) && paidByClient.isEmpty()) ? paidAmount : BigDecimal.ZERO);
+                BigDecimal clientRemaining = TripCalculator.calculateRemainingBalance(unitPrice, clientPaidBefore);
+                if (normalizedAmount.compareTo(clientRemaining) > 0) {
+                    throw new IllegalArgumentException("Amount exceeds traveler's remaining balance of " + clientRemaining + " TND");
+                }
+                BigDecimal newClientPaid = clientPaidBefore.add(normalizedAmount).setScale(TripCalculator.SCALE, TripCalculator.ROUNDING_MODE);
+                paidByClient.put(resolvedClientId, newClientPaid.doubleValue());
+            }
+
             BigDecimal newPaid = paidAmount.add(normalizedAmount)
                     .setScale(TripCalculator.SCALE, TripCalculator.ROUNDING_MODE);
-            TripStatus newStatus = TripCalculator.evaluateTripStatus(totalPrice, newPaid, returnDate, now);
+            TripStatus newStatus = Boolean.TRUE.equals(tripDoc.getBoolean("manuallyCompleted"))
+                    ? TripStatus.COMPLETED
+                    : TripCalculator.evaluateTripStatus(totalPrice, newPaid, returnDate, now);
 
             DocumentReference paymentRef = firestore.collection(COLLECTION_PAYMENTS).document();
             String paymentId = paymentRef.getId();
 
-            Payment payment = new Payment(paymentId, agentId, clientId, tripId,
+            Payment payment = new Payment(paymentId, agentId, resolvedClientId, tripId,
                     normalizedAmount, paymentDate, method, now);
-            transaction.set(paymentRef, payment);
+            transaction.set(paymentRef, toFirestoreMap(payment));
 
-            transaction.update(tripRef, "paidAmount", newPaid, "status", newStatus.name());
+            if (targetClientId != null && !targetClientId.trim().isEmpty()) {
+                transaction.update(tripRef,
+                        "paidAmount", newPaid.doubleValue(),
+                        "status", newStatus.name().toLowerCase(Locale.ROOT),
+                        "paidByClient", paidByClient);
+            } else {
+                transaction.update(tripRef,
+                        "paidAmount", newPaid.doubleValue(),
+                        "status", newStatus.name().toLowerCase(Locale.ROOT));
+            }
 
             return paymentId;
         });
@@ -164,13 +201,59 @@ public class PaymentRepositoryImpl implements PaymentRepository {
             }
 
             Date now = new Date();
-            TripStatus revertedStatus = TripCalculator.evaluateTripStatus(totalPrice, newPaid, returnDate, now);
+            TripStatus revertedStatus = Boolean.TRUE.equals(tripDoc.getBoolean("manuallyCompleted"))
+                    ? TripStatus.COMPLETED
+                    : TripCalculator.evaluateTripStatus(totalPrice, newPaid, returnDate, now);
 
-            transaction.update(tripRef, "paidAmount", newPaid, "status", revertedStatus.name());
+            Object rawPaidMap = tripDoc.get("paidByClient");
+            if (rawPaidMap != null) {
+                Map<String, Double> paidByClient = parsePaidByClientMap(rawPaidMap);
+                String paymentClientId = paymentDoc.getString("clientId");
+                if (paymentClientId != null && paidByClient.containsKey(paymentClientId)) {
+                    double updatedClientPaid = Math.max(0.0, paidByClient.get(paymentClientId) - paymentAmount.doubleValue());
+                    paidByClient.put(paymentClientId, updatedClientPaid);
+                }
+                transaction.update(tripRef,
+                        "paidAmount", newPaid.doubleValue(),
+                        "status", revertedStatus.name().toLowerCase(Locale.ROOT),
+                        "paidByClient", paidByClient);
+            } else {
+                transaction.update(tripRef,
+                        "paidAmount", newPaid.doubleValue(),
+                        "status", revertedStatus.name().toLowerCase(Locale.ROOT));
+            }
             transaction.delete(paymentRef);
 
             return null;
         });
+    }
+
+    private static Map<String, Double> parsePaidByClientMap(Object raw) {
+        Map<String, Double> map = new HashMap<>();
+        if (raw instanceof Map<?, ?>) {
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) raw).entrySet()) {
+                if (entry.getKey() != null && entry.getValue() instanceof Number) {
+                    map.put(entry.getKey().toString(), ((Number) entry.getValue()).doubleValue());
+                }
+            }
+        }
+        return map;
+    }
+
+    /**
+     * Converts a Payment domain object into a Firestore-safe Map (Double amount, lowercase method).
+     */
+    public static Map<String, Object> toFirestoreMap(Payment payment) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", payment.getId());
+        map.put("agentId", payment.getAgentId());
+        map.put("clientId", payment.getClientId());
+        map.put("tripId", payment.getTripId());
+        map.put("amount", payment.getAmount() != null ? payment.getAmount().doubleValue() : 0.0);
+        map.put("date", payment.getDate());
+        map.put("method", payment.getMethod() != null ? payment.getMethod().name().toLowerCase(Locale.ROOT) : "cash");
+        map.put("createdAt", payment.getCreatedAt());
+        return map;
     }
 
     @Override

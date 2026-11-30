@@ -77,6 +77,17 @@ public final class TripCalculator {
     }
 
     /**
+     * Checks whether the paid amount satisfies the 30% confirmation deposit rule (BR-04).
+     */
+    public static boolean isConfirmedThresholdMet(BigDecimal totalPrice, BigDecimal paidAmount) {
+        if (totalPrice == null || paidAmount == null || totalPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            return false;
+        }
+        BigDecimal threshold = totalPrice.multiply(CONFIRMATION_THRESHOLD_RATIO).setScale(SCALE, ROUNDING_MODE);
+        return paidAmount.compareTo(threshold) >= 0;
+    }
+
+    /**
      * BR-04 & TRP-04: Evaluates the lifecycle status of a trip.
      * - Returns COMPLETED once returnDate passes (returnDate.compareTo(currentDate) <= 0).
      * - Returns CONFIRMED when paidAmount >= 0.30 * totalPrice.

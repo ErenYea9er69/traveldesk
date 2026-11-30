@@ -52,6 +52,7 @@ public class ClientListActivity extends AppCompatActivity {
         // Add client action triggers
         binding.btnTopAddClient.setOnClickListener(v -> openAddClient());
         binding.fabAddClient.setOnClickListener(v -> openAddClient());
+        binding.btnEmptyAddClient.setOnClickListener(v -> openAddClient());
 
         // Setup RecyclerView
         adapter = new ClientAdapter(this::onClientClicked);
@@ -110,10 +111,12 @@ public class ClientListActivity extends AppCompatActivity {
                 if (state.getSearchQuery().isEmpty()) {
                     binding.tvEmptyTitle.setText("No clients yet");
                     binding.tvEmptyMessage.setText("Tap '+ Add client' to add your first client.");
+                    binding.btnEmptyAddClient.setVisibility(View.VISIBLE);
                 } else {
                     binding.tvEmptyTitle.setText("No matching clients");
                     binding.tvEmptyMessage.setText(
                             "No clients found matching \"" + state.getSearchQuery() + "\"");
+                    binding.btnEmptyAddClient.setVisibility(View.GONE);
                 }
             } else {
                 binding.rvClients.setVisibility(View.VISIBLE);
@@ -122,7 +125,7 @@ public class ClientListActivity extends AppCompatActivity {
 
             // Error display
             if (state.getErrorMessage() != null && !state.getErrorMessage().isEmpty()) {
-                Toast.makeText(this, state.getErrorMessage(), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, state.getErrorMessage(), Toast.LENGTH_LONG).show();
             }
         });
     }

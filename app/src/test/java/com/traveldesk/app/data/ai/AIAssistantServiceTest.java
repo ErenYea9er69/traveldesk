@@ -611,7 +611,7 @@ public class AIAssistantServiceTest {
     public void testSaveSuggestionAssignsIdAndAgentId() throws Exception {
         @SuppressWarnings("unchecked")
         Task<Void> mockSetTask = mock(Task.class);
-        when(mockDocRef.set(any(AISuggestion.class))).thenReturn(mockSetTask);
+        when(mockDocRef.set(any(java.util.Map.class))).thenReturn(mockSetTask);
 
         @SuppressWarnings("unchecked")
         Task<String> mockReturnTask = mock(Task.class);
@@ -634,7 +634,7 @@ public class AIAssistantServiceTest {
         assertEquals(TEST_AGENT_ID, suggestion.getAgentId());
         assertEquals("suggestion-doc-123", suggestion.getId());
         assertNotNull(suggestion.getCreatedAt());
-        verify(mockDocRef).set(suggestion);
+        verify(mockDocRef).set(any(java.util.Map.class));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<SuccessContinuation<Void, String>> captor = ArgumentCaptor.forClass(SuccessContinuation.class);

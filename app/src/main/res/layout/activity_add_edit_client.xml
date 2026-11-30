@@ -8,12 +8,13 @@
     android:background="@color/app_background"
     android:orientation="vertical">
 
-    <!-- Top Dark Surface Header Container -->
+    <!-- Top Clean Light Header Bar -->
     <LinearLayout
         android:id="@+id/layoutHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/card_background_dark"
+        android:background="@color/surface_card"
+        android:elevation="1dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="@dimen/spacing_lg"
@@ -28,14 +29,15 @@
             android:layout_marginEnd="@dimen/spacing_md"
             android:background="@drawable/bg_back_button"
             android:contentDescription="@string/action_close"
-            android:src="@drawable/ic_arrow_back" />
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/text_primary" />
 
         <TextView
             android:id="@+id/tvTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textColor="@color/text_white"
+            android:textColor="@color/text_primary"
             android:textSize="@dimen/text_size_section"
             android:textStyle="bold"
             tools:text="Add client" />
@@ -44,7 +46,7 @@
             android:id="@+id/progressBar"
             android:layout_width="24dp"
             android:layout_height="24dp"
-            android:indeterminateTint="@color/text_white"
+            android:indeterminateTint="@color/primary"
             android:visibility="gone" />
     </LinearLayout>
 

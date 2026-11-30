@@ -915,4 +915,48 @@ public class ClientRepositoryTest {
         assertEquals(mockFinalTask, commitTask);
         verify(mockBatch).commit();
     }
+
+    @Test
+    public void testGetClientsUnorderedFallback_queriesWithoutOrderByAndSortsInMemory() throws Exception {
+        when(mockAuthRepository.getCurrentAgentId()).thenReturn(TEST_AGENT_ID);
+        when(mockClientsCollection.whereEqualTo("agentId", TEST_AGENT_ID)).thenReturn(mockQuery);
+
+        @SuppressWarnings("unchecked")
+        Task<QuerySnapshot> mockQueryTask = mock(Task.class);
+        when(mockQuery.get()).thenReturn(mockQueryTask);
+
+        @SuppressWarnings("unchecked")
+        Task<List<Client>> mockReturnTask = mock(Task.class);
+        doReturn(mockReturnTask).when(mockQueryTask).onSuccessTask(any());
+
+        Task<List<Client>> task = repository.getClientsUnorderedFallback();
+        assertEquals(mockReturnTask, task);
+
+        verify(mockClientsCollection).whereEqualTo("agentId", TEST_AGENT_ID);
+        verify(mockQuery, org.mockito.Mockito.never()).orderBy(anyString(), any());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<SuccessContinuation<QuerySnapshot, List<Client>>> captor =
+                ArgumentCaptor.forClass(SuccessContinuation.class);
+        verify(mockQueryTask).onSuccessTask(captor.capture());
+
+        DocumentSnapshot docZ = mock(DocumentSnapshot.class);
+        when(docZ.getId()).thenReturn("c2");
+        Client clientZ = new Client("c2", TEST_AGENT_ID, "Zied", "33334444", null, null, null, null, null, null);
+        when(docZ.toObject(Client.class)).thenReturn(clientZ);
+
+        DocumentSnapshot docA = mock(DocumentSnapshot.class);
+        when(docA.getId()).thenReturn("c1");
+        Client clientA = new Client("c1", TEST_AGENT_ID, "Amira", "11112222", null, null, null, null, null, null);
+        when(docA.toObject(Client.class)).thenReturn(clientA);
+
+        when(mockQuerySnapshot.getDocuments()).thenReturn(Arrays.asList(docZ, docA));
+
+        Task<List<Client>> resultTask = captor.getValue().then(mockQuerySnapshot);
+        assertNotNull(resultTask);
+        assertTrue(resultTask.isSuccessful());
+        assertEquals(2, resultTask.getResult().size());
+        assertEquals("Amira", resultTask.getResult().get(0).getFullName());
+        assertEquals("Zied", resultTask.getResult().get(1).getFullName());
+    }
 }

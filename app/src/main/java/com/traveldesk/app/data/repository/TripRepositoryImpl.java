@@ -17,7 +17,10 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Cloud Firestore implementation of TripRepository.
@@ -72,9 +75,23 @@ public class TripRepositoryImpl implements TripRepository {
         if (trip.getTotalPrice() != null) {
             trip.setTotalPrice(trip.getTotalPrice().setScale(TripCalculator.SCALE, TripCalculator.ROUNDING_MODE));
         }
+        if (trip.getUnitPrice() == null && trip.getTotalPrice() != null) {
+            trip.setUnitPrice(trip.getTotalPrice());
+        }
+        if (trip.getParticipantIds().isEmpty() && trip.getClientId() != null && !trip.getClientId().trim().isEmpty()) {
+            trip.setParticipantIds(java.util.Collections.singletonList(trip.getClientId().trim()));
+        } else if (!trip.getParticipantIds().isEmpty() && (trip.getClientId() == null || trip.getClientId().trim().isEmpty())) {
+            trip.setClientId(trip.getParticipantIds().get(0));
+        }
+        if (trip.getMaxTravelers() < trip.getEffectiveParticipantIds().size()) {
+            trip.setMaxTravelers(trip.getEffectiveParticipantIds().size());
+        }
+        trip.recalculateTotalPriceForParticipants();
 
-        TripStatus status = TripCalculator.evaluateTripStatus(
-                trip.getTotalPrice(), trip.getPaidAmount(), trip.getReturnDate(), now);
+        TripStatus status = trip.isManuallyCompleted()
+                ? TripStatus.COMPLETED
+                : TripCalculator.evaluateTripStatus(
+                        trip.getTotalPrice(), trip.getPaidAmount(), trip.getReturnDate(), now);
         trip.setStatus(status);
 
         DocumentReference docRef;
@@ -85,7 +102,7 @@ public class TripRepositoryImpl implements TripRepository {
             docRef = firestore.collection(COLLECTION_TRIPS).document(trip.getId());
         }
 
-        return docRef.set(trip).onSuccessTask(aVoid -> Tasks.forResult(trip.getId()));
+        return docRef.set(toFirestoreMap(trip)).onSuccessTask(aVoid -> Tasks.forResult(trip.getId()));
     }
 
     @Override
@@ -110,12 +127,52 @@ public class TripRepositoryImpl implements TripRepository {
         if (trip.getTotalPrice() != null) {
             trip.setTotalPrice(trip.getTotalPrice().setScale(TripCalculator.SCALE, TripCalculator.ROUNDING_MODE));
         }
+        if (trip.getUnitPrice() == null && trip.getTotalPrice() != null) {
+            trip.setUnitPrice(trip.getTotalPrice());
+        }
+        if (trip.getParticipantIds().isEmpty() && trip.getClientId() != null && !trip.getClientId().trim().isEmpty()) {
+            trip.setParticipantIds(java.util.Collections.singletonList(trip.getClientId().trim()));
+        } else if (!trip.getParticipantIds().isEmpty() && (trip.getClientId() == null || trip.getClientId().trim().isEmpty())) {
+            trip.setClientId(trip.getParticipantIds().get(0));
+        }
+        if (trip.getMaxTravelers() < trip.getEffectiveParticipantIds().size()) {
+            trip.setMaxTravelers(trip.getEffectiveParticipantIds().size());
+        }
+        trip.recalculateTotalPriceForParticipants();
 
-        TripStatus status = TripCalculator.evaluateTripStatus(
-                trip.getTotalPrice(), trip.getPaidAmount(), trip.getReturnDate(), now);
+        TripStatus status = trip.isManuallyCompleted()
+                ? TripStatus.COMPLETED
+                : TripCalculator.evaluateTripStatus(
+                        trip.getTotalPrice(), trip.getPaidAmount(), trip.getReturnDate(), now);
         trip.setStatus(status);
 
-        return firestore.collection(COLLECTION_TRIPS).document(trip.getId()).set(trip);
+        return firestore.collection(COLLECTION_TRIPS).document(trip.getId()).set(toFirestoreMap(trip));
+    }
+
+    /**
+     * Converts a Trip domain object into a Firestore-safe Map (Double numbers, lowercase status).
+     */
+    public static Map<String, Object> toFirestoreMap(Trip trip) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", trip.getId());
+        map.put("agentId", trip.getAgentId());
+        map.put("clientId", trip.getClientId());
+        map.put("country", trip.getCountry());
+        map.put("city", trip.getCity());
+        map.put("cities", new ArrayList<>(trip.getEffectiveCities()));
+        map.put("departureDate", trip.getDepartureDate());
+        map.put("returnDate", trip.getReturnDate());
+        map.put("totalPrice", trip.getTotalPrice() != null ? trip.getTotalPrice().doubleValue() : 0.0);
+        map.put("unitPrice", trip.getEffectiveUnitPrice().doubleValue());
+        map.put("paidAmount", trip.getPaidAmount() != null ? trip.getPaidAmount().doubleValue() : 0.0);
+        map.put("maxTravelers", trip.getMaxTravelers());
+        map.put("participantIds", new ArrayList<>(trip.getEffectiveParticipantIds()));
+        map.put("paidByClient", new HashMap<>(trip.getPaidByClient()));
+        map.put("manuallyCompleted", trip.isManuallyCompleted());
+        map.put("status", trip.getStatus() != null ? trip.getStatus().name().toLowerCase(Locale.ROOT) : "pending");
+        map.put("sourceSuggestionId", trip.getSourceSuggestionId());
+        map.put("createdAt", trip.getCreatedAt());
+        return map;
     }
 
     @Override
@@ -236,6 +293,129 @@ public class TripRepositoryImpl implements TripRepository {
     }
 
     @Override
+    public Task<List<Trip>> getTripsForParticipant(String clientId) {
+        String agentId = authRepository.getCurrentAgentId();
+        if (agentId == null) {
+            return Tasks.forException(new IllegalStateException("User is not authenticated."));
+        }
+        if (clientId == null || clientId.trim().isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Client ID cannot be null or empty."));
+        }
+        String trimmed = clientId.trim();
+        return getAllAgentTrips().onSuccessTask(allTrips -> {
+            List<Trip> matched = new ArrayList<>();
+            if (allTrips != null) {
+                for (Trip t : allTrips) {
+                    if (t != null && t.hasParticipant(trimmed)) {
+                        matched.add(t);
+                    }
+                }
+            }
+            return Tasks.forResult(matched);
+        });
+    }
+
+    @Override
+    public Task<Void> addParticipantToTrip(String tripId, String clientId) {
+        String agentId = authRepository.getCurrentAgentId();
+        if (agentId == null) {
+            return Tasks.forException(new IllegalStateException("User is not authenticated."));
+        }
+        if (tripId == null || tripId.trim().isEmpty() || clientId == null || clientId.trim().isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Trip ID and Client ID are required."));
+        }
+        String cleanClientId = clientId.trim();
+
+        return getTripById(tripId.trim()).onSuccessTask(trip -> {
+            if (trip == null) {
+                return Tasks.forException(new IllegalArgumentException("Trip not found."));
+            }
+            if (trip.hasParticipant(cleanClientId)) {
+                return Tasks.forException(new IllegalArgumentException("This client is already added to this trip."));
+            }
+            if (!trip.canAddParticipant()) {
+                return Tasks.forException(new IllegalStateException(
+                        "Trip is full (max " + trip.getMaxTravelers() + " travelers)."));
+            }
+            List<String> updatedParticipants = new ArrayList<>(trip.getEffectiveParticipantIds());
+            updatedParticipants.add(cleanClientId);
+            trip.setParticipantIds(updatedParticipants);
+            if (trip.getClientId() == null || trip.getClientId().trim().isEmpty()) {
+                trip.setClientId(cleanClientId);
+            }
+            trip.recalculateTotalPriceForParticipants();
+            return updateTrip(trip);
+        });
+    }
+
+    @Override
+    public Task<Void> removeParticipantFromTrip(String tripId, String clientId) {
+        String agentId = authRepository.getCurrentAgentId();
+        if (agentId == null) {
+            return Tasks.forException(new IllegalStateException("User is not authenticated."));
+        }
+        if (tripId == null || tripId.trim().isEmpty() || clientId == null || clientId.trim().isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Trip ID and Client ID are required."));
+        }
+        String cleanTripId = tripId.trim();
+        String cleanClientId = clientId.trim();
+
+        return getTripById(cleanTripId).onSuccessTask(trip -> {
+            if (trip == null) {
+                return Tasks.forException(new IllegalArgumentException("Trip not found."));
+            }
+            List<String> participants = new ArrayList<>(trip.getEffectiveParticipantIds());
+            if (!participants.contains(cleanClientId)) {
+                return Tasks.forResult(null);
+            }
+            if (participants.size() <= 1) {
+                return Tasks.forException(new IllegalStateException(
+                        "A trip must keep at least 1 traveler. Use Delete Trip instead."));
+            }
+
+            return firestore.collection(COLLECTION_PAYMENTS)
+                    .whereEqualTo("agentId", agentId)
+                    .whereEqualTo("tripId", cleanTripId)
+                    .get()
+                    .onSuccessTask(paymentsSnapshot -> {
+                        BigDecimal removedPaidSum = BigDecimal.ZERO;
+                        WriteBatch batch = firestore.batch();
+                        if (paymentsSnapshot != null) {
+                            for (DocumentSnapshot pDoc : paymentsSnapshot.getDocuments()) {
+                                if (cleanClientId.equals(pDoc.getString("clientId"))) {
+                                    removedPaidSum = removedPaidSum.add(parseBigDecimal(pDoc.get("amount")));
+                                    batch.delete(pDoc.getReference());
+                                }
+                            }
+                        }
+                        participants.remove(cleanClientId);
+                        trip.setParticipantIds(participants);
+                        if (cleanClientId.equals(trip.getClientId())) {
+                            trip.setClientId(participants.get(0));
+                        }
+                        Map<String, Double> paidMap = new HashMap<>(trip.getPaidByClient());
+                        paidMap.remove(cleanClientId);
+                        trip.setPaidByClient(paidMap);
+
+                        BigDecimal currentPaid = trip.getPaidAmount() != null ? trip.getPaidAmount() : BigDecimal.ZERO;
+                        BigDecimal newPaid = currentPaid.subtract(removedPaidSum)
+                                .setScale(TripCalculator.SCALE, TripCalculator.ROUNDING_MODE);
+                        if (newPaid.compareTo(BigDecimal.ZERO) < 0) {
+                            newPaid = BigDecimal.ZERO.setScale(TripCalculator.SCALE, TripCalculator.ROUNDING_MODE);
+                        }
+                        trip.setPaidAmount(newPaid);
+                        trip.recalculateTotalPriceForParticipants();
+                        TripStatus status = TripCalculator.evaluateTripStatus(
+                                trip.getTotalPrice(), trip.getPaidAmount(), trip.getReturnDate(), new Date());
+                        trip.setStatus(status);
+
+                        batch.set(firestore.collection(COLLECTION_TRIPS).document(cleanTripId), toFirestoreMap(trip));
+                        return batch.commit();
+                    });
+        });
+    }
+
+    @Override
     public Task<Void> deleteTripCascade(String tripId) {
         String agentId = authRepository.getCurrentAgentId();
         if (agentId == null) {
@@ -334,11 +514,58 @@ public class TripRepositoryImpl implements TripRepository {
         trip.setAgentId(doc.getString("agentId"));
         trip.setClientId(doc.getString("clientId"));
         trip.setCountry(doc.getString("country"));
-        trip.setCity(doc.getString("city"));
+        Object citiesRaw = doc.get("cities");
+        if (citiesRaw instanceof List<?>) {
+            List<String> parsedCities = new ArrayList<>();
+            for (Object item : (List<?>) citiesRaw) {
+                if (item != null && !item.toString().trim().isEmpty()) {
+                    parsedCities.add(item.toString().trim());
+                }
+            }
+            if (!parsedCities.isEmpty()) {
+                trip.setCities(parsedCities);
+            } else {
+                trip.setCity(doc.getString("city"));
+            }
+        } else {
+            trip.setCity(doc.getString("city"));
+        }
         trip.setDepartureDate(doc.getDate("departureDate"));
         trip.setReturnDate(doc.getDate("returnDate"));
         trip.setTotalPrice(parseBigDecimal(doc.get("totalPrice")));
+        Object unitPriceRaw = doc.get("unitPrice");
+        if (unitPriceRaw != null) {
+            trip.setUnitPrice(parseBigDecimal(unitPriceRaw));
+        } else {
+            trip.setUnitPrice(trip.getTotalPrice());
+        }
         trip.setPaidAmount(parseBigDecimal(doc.get("paidAmount")));
+        Long maxTravelersLong = doc.getLong("maxTravelers");
+        trip.setMaxTravelers(maxTravelersLong != null && maxTravelersLong > 0 ? maxTravelersLong.intValue() : 1);
+        Boolean manualDone = doc.getBoolean("manuallyCompleted");
+        trip.setManuallyCompleted(Boolean.TRUE.equals(manualDone));
+
+        Object participantsRaw = doc.get("participantIds");
+        if (participantsRaw instanceof List<?>) {
+            List<String> ids = new ArrayList<>();
+            for (Object item : (List<?>) participantsRaw) {
+                if (item != null && !item.toString().trim().isEmpty()) {
+                    ids.add(item.toString().trim());
+                }
+            }
+            trip.setParticipantIds(ids);
+        }
+
+        Object paidMapRaw = doc.get("paidByClient");
+        if (paidMapRaw instanceof Map<?, ?>) {
+            Map<String, Double> paidMap = new HashMap<>();
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) paidMapRaw).entrySet()) {
+                if (entry.getKey() != null && entry.getValue() instanceof Number) {
+                    paidMap.put(entry.getKey().toString(), ((Number) entry.getValue()).doubleValue());
+                }
+            }
+            trip.setPaidByClient(paidMap);
+        }
         String statusStr = doc.getString("status");
         if (statusStr != null) {
             try {

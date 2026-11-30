@@ -51,8 +51,8 @@
     <string name="auth_reset_password_message">Enter your agent email to receive a password reset link.</string>
     <string name="auth_reset_password_button">Send reset link</string>
     <string name="auth_reset_password_success">Password reset email sent. Check your inbox.</string>
-    <string name="auth_new_agent_footer">New agent? <font color="#FFFFFF"><b>Create an account</b></font></string>
-    <string name="auth_already_registered_footer">Already registered? <font color="#FFFFFF"><b>Log in</b></font></string>
+    <string name="auth_new_agent_footer">New agent? <font color="#2563EB"><b>Create an account</b></font></string>
+    <string name="auth_already_registered_footer">Already registered? <font color="#2563EB"><b>Log in</b></font></string>
 
     <!-- Dashboard -->
     <string name="dashboard_hello">Hello, %1$s</string>
@@ -118,13 +118,13 @@
     <string name="trip_paid_label">Paid</string>
     <string name="trip_total_label">Total</string>
     <string name="trip_remaining_label">Remaining</string>
-    <string name="trip_white_mark_hint">White mark: 30 percent confirms the trip</string>
+    <string name="trip_white_mark_hint">Each traveler pays the exact trip price</string>
     <string name="trip_log_payment_section">Log a payment</string>
     <string name="trip_payment_amount_label">Amount (TND)</string>
     <string name="trip_payment_date_label">Date</string>
     <string name="trip_payment_method_cash">Cash</string>
     <string name="trip_payment_method_card">Card</string>
-    <string name="trip_payment_method_transfer">Transfer</string>
+    <string name="trip_payment_method_transfer">Bank Transfer</string>
     <string name="trip_log_payment_button">Log payment</string>
     <string name="trip_history_section">History</string>
     <string name="trip_paid_of_total_format">Paid %1$s of %2$s TND</string>
@@ -206,6 +206,30 @@
     <string name="account_pdf_export_subtitle">PDF with trips and payments</string>
     <string name="account_open_button">Open</string>
     <string name="account_logout_button">Log out</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_account">Account &amp; Profile</string>
+    <string name="settings_section_notifications">Notifications &amp; Alerts</string>
+    <string name="settings_section_preferences">Client &amp; Export Preferences</string>
+    <string name="settings_section_data">Data &amp; Shortcuts</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_edit_profile">Edit profile &amp; agency</string>
+    <string name="settings_edit_profile_subtitle">Update agent name and PDF branding</string>
+    <string name="settings_change_password">Change password</string>
+    <string name="settings_change_password_subtitle">Send a password reset email</string>
+    <string name="settings_test_alert">Run late payment check now</string>
+    <string name="settings_test_alert_subtitle">Checks overdue trips and sends notification</string>
+    <string name="settings_mask_passports">Mask passports by default</string>
+    <string name="settings_mask_passports_subtitle">Hide full passport numbers until tapped</string>
+    <string name="settings_default_currency">Default currency</string>
+    <string name="settings_currency_tnd_full">TND — Tunisian Dinar</string>
+    <string name="settings_all_trips_shortcut">All trips directory</string>
+    <string name="settings_all_trips_subtitle">Filter by Late, Pending, and Confirmed</string>
+    <string name="settings_version_label">App version</string>
+    <string name="trips_list_title">All trips</string>
+    <string name="trips_search_hint">Search by city, country or client...</string>
+    <string name="trips_empty_title">No matching trips</string>
+    <string name="trips_empty_message">Try changing the filter or add a trip from a client file.</string>
+    <string name="ai_insights_title">AI Agency Insights</string>
 
     <!-- System Notifications -->
     <string name="notification_channel_name">TravelDesk Alerts</string>

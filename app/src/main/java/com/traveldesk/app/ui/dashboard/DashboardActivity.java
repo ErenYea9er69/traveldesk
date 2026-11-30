@@ -7,6 +7,8 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -22,12 +24,18 @@ import com.github.mikephil.charting.data.BarEntry;
 import com.github.mikephil.charting.formatter.IndexAxisValueFormatter;
 import com.github.mikephil.charting.formatter.ValueFormatter;
 import com.traveldesk.app.R;
+import com.traveldesk.app.data.preferences.AppPreferences;
 import com.traveldesk.app.databinding.ActivityDashboardBinding;
 import com.traveldesk.app.domain.model.TripWithDetails;
+import com.traveldesk.app.ui.ai.AgencyInsightsActivity;
 import com.traveldesk.app.ui.auth.LoginActivity;
 import com.traveldesk.app.ui.client.AddEditClientActivity;
+import com.traveldesk.app.ui.client.ClientDetailsActivity;
 import com.traveldesk.app.ui.client.ClientListActivity;
+import com.traveldesk.app.ui.settings.SettingsActivity;
+import com.traveldesk.app.ui.trip.TripListActivity;
 import com.traveldesk.app.ui.trip.TripPaymentActivity;
+import com.traveldesk.app.worker.LatePaymentScheduler;
 
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
@@ -50,6 +58,18 @@ public class DashboardActivity extends AppCompatActivity {
     private DashboardViewModel viewModel;
     private NextDeparturesAdapter departuresAdapter;
 
+    private final ActivityResultLauncher<Intent> addClientLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    String newClientId = result.getData().getStringExtra(AddEditClientActivity.EXTRA_CREATED_CLIENT_ID);
+                    if (newClientId != null && !newClientId.trim().isEmpty()) {
+                        Intent intent = new Intent(DashboardActivity.this, ClientDetailsActivity.class);
+                        intent.putExtra(ClientDetailsActivity.EXTRA_CLIENT_ID, newClientId);
+                        startActivity(intent);
+                    }
+                }
+            });
+
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -64,6 +84,7 @@ public class DashboardActivity extends AppCompatActivity {
         setupBarChart();
 
         observeViewModel();
+        checkNotificationPermission();
     }
 
     @Override
@@ -82,7 +103,10 @@ public class DashboardActivity extends AppCompatActivity {
         departuresAdapter = new NextDeparturesAdapter(departure -> {
             Intent intent = new Intent(DashboardActivity.this, TripPaymentActivity.class);
             if (departure != null && departure.getTrip() != null && departure.getTrip().getId() != null) {
-                intent.putExtra("tripId", departure.getTrip().getId());
+                intent.putExtra(TripPaymentActivity.EXTRA_TRIP_ID, departure.getTrip().getId());
+                if (departure.getTrip().getClientId() != null) {
+                    intent.putExtra(TripPaymentActivity.EXTRA_CLIENT_ID, departure.getTrip().getClientId());
+                }
             }
             startActivity(intent);
         });
@@ -91,15 +115,35 @@ public class DashboardActivity extends AppCompatActivity {
     }
 
     private void setupNavigationButtons() {
-        // DSH-04: Quick navigation to client list and add client form
+        // DSH-04: Quick navigation to client list, trips directory, and add client form
         binding.btnAllClients.setOnClickListener(v ->
                 startActivity(new Intent(DashboardActivity.this, ClientListActivity.class)));
 
+        binding.cardClients.setOnClickListener(v ->
+                startActivity(new Intent(DashboardActivity.this, ClientListActivity.class)));
+
         binding.btnAddClient.setOnClickListener(v ->
-                startActivity(new Intent(DashboardActivity.this, AddEditClientActivity.class)));
+                addClientLauncher.launch(new Intent(DashboardActivity.this, AddEditClientActivity.class)));
+
+        binding.btnAllTrips.setOnClickListener(v ->
+                startActivity(new Intent(DashboardActivity.this, TripListActivity.class)));
+
+        binding.btnAddTrip.setOnClickListener(v ->
+                startActivity(new Intent(DashboardActivity.this, TripPaymentActivity.class)));
+
+        binding.cardAiInsights.setOnClickListener(v ->
+                startActivity(new Intent(DashboardActivity.this, AgencyInsightsActivity.class)));
+
+        binding.cardUpcoming.setOnClickListener(v ->
+                startActivity(new Intent(DashboardActivity.this, TripListActivity.class)));
+
+        binding.cardLateAlert.setOnClickListener(v ->
+                startActivity(new Intent(DashboardActivity.this, TripListActivity.class)));
 
         binding.tvSeeAllDepartures.setOnClickListener(v ->
-                startActivity(new Intent(DashboardActivity.this, ClientListActivity.class)));
+                startActivity(new Intent(DashboardActivity.this, TripListActivity.class)));
+
+        binding.tvDashboardGreeting.setOnClickListener(v -> showAccountDialog());
     }
 
     private void setupBarChart() {
@@ -140,6 +184,9 @@ public class DashboardActivity extends AppCompatActivity {
     private void renderUiState(@NonNull DashboardUiState state) {
         // Loading indicator
         binding.progressBar.setVisibility(state.isLoading() ? View.VISIBLE : View.GONE);
+        if (!state.isLoading() && state.getErrorMessage() == null) {
+            new AppPreferences(this).setLastSyncTimestamp(System.currentTimeMillis());
+        }
 
         // Header Date & Greeting
         if (state.getCurrentDateFormatted() != null) {
@@ -258,11 +305,82 @@ public class DashboardActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
-        if (item.getItemId() == R.id.action_logout) {
+        if (item.getItemId() == R.id.action_settings) {
+            startActivity(new Intent(this, SettingsActivity.class));
+            return true;
+        } else if (item.getItemId() == R.id.action_account) {
+            showAccountDialog();
+            return true;
+        } else if (item.getItemId() == R.id.action_logout) {
             handleLogout();
             return true;
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    private void showAccountDialog() {
+        com.google.android.material.bottomsheet.BottomSheetDialog dialog =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+        com.traveldesk.app.databinding.DialogAccountBinding accountBinding =
+                com.traveldesk.app.databinding.DialogAccountBinding.inflate(getLayoutInflater());
+        dialog.setContentView(accountBinding.getRoot());
+
+        AppPreferences prefs = new AppPreferences(this);
+
+        // Agent info
+        com.traveldesk.app.domain.model.Agent currentAgent = viewModel.getCurrentAgent();
+        String name = currentAgent != null && currentAgent.getDisplayName() != null ? currentAgent.getDisplayName() : "Travel Agent";
+        String email = currentAgent != null && currentAgent.getEmail() != null ? currentAgent.getEmail() : "agent@traveldesk.tn";
+
+        accountBinding.tvAgentName.setText(name);
+        accountBinding.tvAgentEmail.setText(email);
+        accountBinding.tvAgentAvatar.setText(com.traveldesk.app.ui.client.AvatarHelper.getInitials(name));
+
+        // Synced late payment alert switch
+        accountBinding.switchLateAlert.setChecked(prefs.isLateAlertsEnabled());
+        accountBinding.switchLateAlert.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!buttonView.isPressed()) return;
+            prefs.setLateAlertsEnabled(isChecked);
+            if (isChecked) {
+                checkNotificationPermission();
+                LatePaymentScheduler.scheduleDailyLatePaymentCheck(this);
+            } else {
+                LatePaymentScheduler.cancelDailyLatePaymentCheck(this);
+            }
+        });
+
+        // Export shortcut
+        accountBinding.btnExportShortcut.setOnClickListener(v -> {
+            dialog.dismiss();
+            startActivity(new Intent(this, ClientListActivity.class));
+        });
+
+        // Full Settings shortcut
+        accountBinding.rowOpenSettings.setOnClickListener(v -> {
+            dialog.dismiss();
+            startActivity(new Intent(this, SettingsActivity.class));
+        });
+
+        // Logout
+        accountBinding.btnLogoutDialog.setOnClickListener(v -> {
+            dialog.dismiss();
+            handleLogout();
+        });
+
+        dialog.show();
+    }
+
+    private void checkNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                androidx.core.app.ActivityCompat.requestPermissions(
+                        this,
+                        new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                        101
+                );
+            }
+        }
     }
 
     private void handleLogout() {

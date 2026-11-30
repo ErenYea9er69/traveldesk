@@ -89,6 +89,10 @@ public class ClientAdapter extends ListAdapter<ClientWithStats, ClientAdapter.Cl
             // Circular Initials Avatar (e.g. "SB" for Salma Ben Ali)
             String initials = getInitials(name);
             binding.tvAvatarInitials.setText(initials);
+            if (binding.tvAvatarInitials.getBackground() != null) {
+                binding.tvAvatarInitials.getBackground().mutate().setTint(AvatarHelper.getBackgroundColor(name));
+            }
+            binding.tvAvatarInitials.setTextColor(AvatarHelper.getTextColor(name));
 
             // Subtitle: Phone · City (e.g. "98456123 · Tunis")
             String phone = (client != null && client.getPhone() != null) ? client.getPhone().trim() : "";

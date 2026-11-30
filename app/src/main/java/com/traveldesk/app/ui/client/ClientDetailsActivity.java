@@ -20,10 +20,9 @@ import com.google.android.material.chip.Chip;
 import com.traveldesk.app.R;
 import com.traveldesk.app.databinding.ActivityClientDetailsBinding;
 import com.traveldesk.app.databinding.DialogDeleteClientBinding;
-import com.traveldesk.app.domain.model.AISuggestion;
 import com.traveldesk.app.domain.model.Client;
 import com.traveldesk.app.domain.model.TripWithDetails;
-import com.traveldesk.app.ui.ai.AIAssistantActivity;
+import com.traveldesk.app.ui.trip.ClientTripPaymentActivity;
 import com.traveldesk.app.ui.trip.TripPaymentActivity;
 
 import java.util.List;
@@ -33,7 +32,7 @@ import java.util.Locale;
  * Activity presenting the comprehensive client file screen (CLI-08, CLI-09).
  * Displays client profile, contact details with tap-to-reveal masked passport (CLI-09),
  * travel taste chips, linked trips with progress bars and late tags (CLI-08),
- * saved AI suggestions with conversion tags (AI-10), and atomic cascade deletion confirmation (CLI-05, BR-08, T-11).
+ * and atomic cascade deletion confirmation (CLI-05, BR-08, T-11).
  */
 public class ClientDetailsActivity extends AppCompatActivity {
 
@@ -42,7 +41,6 @@ public class ClientDetailsActivity extends AppCompatActivity {
     private ActivityClientDetailsBinding binding;
     private ClientDetailsViewModel viewModel;
     private ClientTripsAdapter tripsAdapter;
-    private SavedSuggestionsAdapter suggestionsAdapter;
     private String clientId;
     private Dialog deleteDialog;
 
@@ -59,6 +57,9 @@ public class ClientDetailsActivity extends AppCompatActivity {
         }
 
         viewModel = new ViewModelProvider(this).get(ClientDetailsViewModel.class);
+        if (!new com.traveldesk.app.data.preferences.AppPreferences(this).isPassportMaskedByDefault()) {
+            viewModel.setPassportRevealed(true);
+        }
 
         initViews();
         observeUiState();
@@ -85,6 +86,9 @@ public class ClientDetailsActivity extends AppCompatActivity {
         // Top Toolbar navigation & action buttons
         binding.btnBack.setOnClickListener(v -> finish());
 
+        // Export PDF action button (EXT-03)
+        binding.btnExportPdf.setOnClickListener(v -> exportClientPdf());
+
         binding.btnEditClient.setOnClickListener(v -> {
             Intent intent = new Intent(this, AddEditClientActivity.class);
             intent.putExtra(AddEditClientActivity.EXTRA_CLIENT_ID, clientId);
@@ -108,48 +112,20 @@ public class ClientDetailsActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        // AI ideas section action button
-        binding.btnAiIdeas.setOnClickListener(v -> {
-            Intent intent = new Intent(this, AIAssistantActivity.class);
-            intent.putExtra(AIAssistantActivity.EXTRA_CLIENT_ID, clientId);
-            startActivity(intent);
-        });
-
         // Error retry button
         binding.btnRetry.setOnClickListener(v -> viewModel.loadClientDetails(clientId));
 
-        // RecyclerView for Trips
+        // RecyclerView for Trips -> Opens dedicated user-trip payment section
         tripsAdapter = new ClientTripsAdapter(tripItem -> {
             if (tripItem.getTrip() != null && tripItem.getTrip().getId() != null) {
-                Intent intent = new Intent(this, TripPaymentActivity.class);
-                intent.putExtra(TripPaymentActivity.EXTRA_TRIP_ID, tripItem.getTrip().getId());
-                intent.putExtra(TripPaymentActivity.EXTRA_CLIENT_ID, clientId);
+                Intent intent = new Intent(this, ClientTripPaymentActivity.class);
+                intent.putExtra(ClientTripPaymentActivity.EXTRA_TRIP_ID, tripItem.getTrip().getId());
+                intent.putExtra(ClientTripPaymentActivity.EXTRA_CLIENT_ID, clientId);
                 startActivity(intent);
             }
         });
         binding.rvTrips.setLayoutManager(new LinearLayoutManager(this));
         binding.rvTrips.setAdapter(tripsAdapter);
-
-        // RecyclerView for Saved Suggestions
-        suggestionsAdapter = new SavedSuggestionsAdapter(suggestion -> {
-            Intent intent = new Intent(this, TripPaymentActivity.class);
-            intent.putExtra(TripPaymentActivity.EXTRA_CLIENT_ID, clientId);
-            if (suggestion.getCountry() != null) {
-                intent.putExtra(TripPaymentActivity.EXTRA_PREFILL_COUNTRY, suggestion.getCountry());
-            }
-            if (suggestion.getCity() != null) {
-                intent.putExtra(TripPaymentActivity.EXTRA_PREFILL_CITY, suggestion.getCity());
-            }
-            if (suggestion.getEstimatedPrice() != null) {
-                intent.putExtra(TripPaymentActivity.EXTRA_PREFILL_PRICE, suggestion.getEstimatedPrice().toPlainString());
-            }
-            if (suggestion.getId() != null) {
-                intent.putExtra(TripPaymentActivity.EXTRA_SUGGESTION_ID, suggestion.getId());
-            }
-            startActivity(intent);
-        });
-        binding.rvSavedIdeas.setLayoutManager(new LinearLayoutManager(this));
-        binding.rvSavedIdeas.setAdapter(suggestionsAdapter);
     }
 
     private void observeUiState() {
@@ -233,17 +209,6 @@ public class ClientDetailsActivity extends AppCompatActivity {
                 binding.tvEmptyTrips.setVisibility(View.GONE);
                 binding.rvTrips.setVisibility(View.VISIBLE);
             }
-
-            // 6. Saved AI Suggestions list & empty state
-            List<AISuggestion> suggestions = state.getSuggestions();
-            suggestionsAdapter.submitList(suggestions);
-            if (suggestions.isEmpty()) {
-                binding.tvEmptySuggestions.setVisibility(View.VISIBLE);
-                binding.rvSavedIdeas.setVisibility(View.GONE);
-            } else {
-                binding.tvEmptySuggestions.setVisibility(View.GONE);
-                binding.rvSavedIdeas.setVisibility(View.VISIBLE);
-            }
         });
     }
 
@@ -319,5 +284,48 @@ public class ClientDetailsActivity extends AppCompatActivity {
         });
 
         deleteDialog.show();
+    }
+
+    private void exportClientPdf() {
+        ClientDetailsUiState state = viewModel.getUiState().getValue();
+        if (state == null || state.getClient() == null) {
+            android.widget.Toast.makeText(this, "Client data is not loaded yet.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        android.widget.Toast.makeText(this, "Generating client PDF...", android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                java.util.List<com.traveldesk.app.domain.model.Payment> allPayments = new java.util.ArrayList<>();
+                com.traveldesk.app.data.repository.PaymentRepositoryImpl paymentRepo =
+                        new com.traveldesk.app.data.repository.PaymentRepositoryImpl();
+                for (TripWithDetails twd : state.getTrips()) {
+                    if (twd != null && twd.getTrip() != null && twd.getTrip().getId() != null) {
+                        try {
+                            java.util.List<com.traveldesk.app.domain.model.Payment> tripPayments =
+                                    com.google.android.gms.tasks.Tasks.await(
+                                            paymentRepo.getPaymentsByTripId(twd.getTrip().getId()),
+                                            10,
+                                            java.util.concurrent.TimeUnit.SECONDS);
+                            if (tripPayments != null) {
+                                allPayments.addAll(com.traveldesk.app.ui.trip.ClientTripPaymentViewModel
+                                        .filterPaymentsForClient(twd.getTrip(), clientId, tripPayments));
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                java.io.File pdfFile = com.traveldesk.app.util.PdfExportHelper.generateClientPdf(
+                        this,
+                        state.getClient(),
+                        state.getTrips(),
+                        allPayments,
+                        state.getSuggestions()
+                );
+                runOnUiThread(() -> com.traveldesk.app.util.PdfExportHelper.openOrSharePdf(this, pdfFile));
+            } catch (Exception e) {
+                runOnUiThread(() -> android.widget.Toast.makeText(this, "Failed to export PDF: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 }

@@ -57,6 +57,14 @@ public interface AuthRepository {
     Agent getCurrentAgent();
 
     /**
+     * Updates the authenticated agent's display name.
+     *
+     * @param fullName New display name.
+     * @return Task resolving to the updated Agent domain model.
+     */
+    Task<Agent> updateAgentName(String fullName);
+
+    /**
      * Checks if an agent is currently logged in.
      */
     boolean isUserLoggedIn();

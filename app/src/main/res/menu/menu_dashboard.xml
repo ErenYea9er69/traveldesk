@@ -2,6 +2,15 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_settings"
+        android:icon="@drawable/ic_settings"
+        android:title="@string/settings_title"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_account"
+        android:title="@string/nav_account"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_logout"
         android:title="@string/account_logout_button"
         app:showAsAction="never" />

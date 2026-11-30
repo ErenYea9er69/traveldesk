@@ -98,4 +98,16 @@ public final class LatePaymentScheduler {
                 workRequest
         );
     }
+
+    /**
+     * Cancels the scheduled periodic late payment check when disabled in settings.
+     *
+     * @param context Android context
+     */
+    public static void cancelDailyLatePaymentCheck(@NonNull Context context) {
+        if (context == null) {
+            throw new IllegalArgumentException("Context cannot be null");
+        }
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME);
+    }
 }

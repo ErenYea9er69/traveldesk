@@ -432,9 +432,9 @@ public class AcceptanceTestSuite {
         verify(mockTransaction).update(
                 eq(tripDocRef),
                 eq("paidAmount"),
-                eq(new BigDecimal("900.000")),
+                eq(900.0),
                 eq("status"),
-                eq(TripStatus.CONFIRMED.name())
+                eq("confirmed")
         );
     }
 

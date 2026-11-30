@@ -51,6 +51,27 @@ public interface TripRepository {
     Task<List<Trip>> getTripsByClientId(String clientId);
 
     /**
+     * Retrieves all trips where the given client is enrolled (primary or group traveler).
+     */
+    default Task<List<Trip>> getTripsForParticipant(String clientId) {
+        return getTripsByClientId(clientId);
+    }
+
+    /**
+     * Enrolls an additional unique client in a trip up to maxTravelers capacity.
+     */
+    default Task<Void> addParticipantToTrip(String tripId, String clientId) {
+        return com.google.android.gms.tasks.Tasks.forResult(null);
+    }
+
+    /**
+     * Removes a client from a trip along with their installments on that trip.
+     */
+    default Task<Void> removeParticipantFromTrip(String tripId, String clientId) {
+        return com.google.android.gms.tasks.Tasks.forResult(null);
+    }
+
+    /**
      * Retrieves upcoming trips (departureDate >= today) ordered by departureDate ascending.
      * Used for the dashboard upcoming departures list (DSH-02).
      *

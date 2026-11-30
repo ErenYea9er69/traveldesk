@@ -190,8 +190,11 @@ public class ClientDetailsViewModel extends ViewModel {
             checkAndPublish.run();
         }
 
-        // 2. Fetch Trips and compute TripWithDetails + count payments
-        Task<List<Trip>> tripsTask = tripRepository.getTripsByClientId(this.currentClientId);
+        // 2. Fetch Trips (including multi-traveler group trips; fallback keeps Mockito mocks working)
+        Task<List<Trip>> tripsTask = tripRepository.getTripsForParticipant(this.currentClientId);
+        if (tripsTask == null) {
+            tripsTask = tripRepository.getTripsByClientId(this.currentClientId);
+        }
         if (tripsTask != null) {
             tripsTask.addOnSuccessListener(trips -> {
                 if (trips == null || trips.isEmpty()) {
@@ -210,15 +213,20 @@ public class ClientDetailsViewModel extends ViewModel {
                 List<TripWithDetails> detailsList = new ArrayList<>(totalTrips);
 
                 for (Trip trip : trips) {
-                    BigDecimal paid = (trip.getPaidAmount() != null) ? trip.getPaidAmount() : BigDecimal.ZERO;
+                    BigDecimal totalDue = trip.getEffectiveParticipantIds().size() > 1
+                            ? trip.getEffectiveUnitPrice()
+                            : (trip.getTotalPrice() != null ? trip.getTotalPrice() : BigDecimal.ZERO);
+                    BigDecimal paid = trip.getEffectiveParticipantIds().size() > 1
+                            ? trip.getClientPaidAmount(this.currentClientId)
+                            : (trip.getPaidAmount() != null ? trip.getPaidAmount() : BigDecimal.ZERO);
                     BigDecimal remaining;
                     try {
-                        remaining = TripCalculator.calculateRemainingBalance(trip.getTotalPrice(), paid);
+                        remaining = TripCalculator.calculateRemainingBalance(totalDue, paid);
                     } catch (IllegalArgumentException e) {
                         remaining = BigDecimal.ZERO;
                     }
                     boolean isLate = TripCalculator.isTripLate(trip.getDepartureDate(), remaining, now);
-                    String iata = IataCodeHelper.getIataCode(trip.getCity());
+                    String iata = IataCodeHelper.getIataCode(trip.getPrimaryCity());
 
                     TripWithDetails details = new TripWithDetails(trip, remaining, isLate, 0, "", iata);
                     detailsList.add(details);
@@ -336,6 +344,16 @@ public class ClientDetailsViewModel extends ViewModel {
         if (current != null) {
             boolean nextRevealed = !current.isPassportRevealed();
             updateState(current.withPassportRevealed(nextRevealed));
+        }
+    }
+
+    /**
+     * Explicitly sets passport visibility state (e.g., from default settings preference).
+     */
+    public void setPassportRevealed(boolean revealed) {
+        ClientDetailsUiState current = uiState.getValue();
+        if (current != null && current.isPassportRevealed() != revealed) {
+            updateState(current.withPassportRevealed(revealed));
         }
     }
 

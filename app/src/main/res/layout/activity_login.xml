@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/dark_surface"
+    android:background="@color/app_background"
     android:fillViewport="true">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -35,7 +35,8 @@
                     android:layout_height="24dp"
                     android:layout_gravity="center"
                     android:contentDescription="@string/app_name"
-                    android:src="@drawable/ic_plane" />
+                    android:src="@drawable/ic_plane"
+                    app:tint="@color/text_white" />
             </FrameLayout>
 
             <TextView
@@ -44,8 +45,8 @@
                 android:layout_marginStart="@dimen/spacing_md"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/app_name"
-                android:textColor="@color/text_white"
-                android:textSize="20sp"
+                android:textColor="@color/text_primary"
+                android:textSize="22sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -57,8 +58,8 @@
             android:layout_marginTop="@dimen/spacing_2xl"
             android:fontFamily="sans-serif"
             android:text="@string/auth_welcome_back"
-            android:textColor="@color/text_white"
-            android:textSize="26sp"
+            android:textColor="@color/text_primary"
+            android:textSize="28sp"
             android:textStyle="bold"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -72,7 +73,7 @@
             android:layout_marginTop="@dimen/spacing_sm"
             android:lineSpacingMultiplier="1.2"
             android:text="@string/auth_sign_in_subtitle"
-            android:textColor="@color/text_muted_light"
+            android:textColor="@color/text_secondary"
             android:textSize="@dimen/text_size_body"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -87,6 +88,7 @@
             android:background="@drawable/banner_error"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:padding="@dimen/spacing_md"
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -98,7 +100,8 @@
                 android:layout_height="20dp"
                 android:layout_marginEnd="@dimen/spacing_sm"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_error_outline" />
+                android:src="@drawable/ic_error_outline"
+                app:tint="@color/badge_error_text" />
 
             <TextView
                 android:id="@+id/tvErrorMessage"
@@ -114,7 +117,7 @@
         <!-- Email Input -->
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilEmail"
-            style="@style/Widget.TravelDesk.TextInputLayout.Dark"
+            style="@style/Widget.TravelDesk.TextInputLayout"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_lg"
@@ -129,13 +132,13 @@
                 android:layout_height="wrap_content"
                 android:inputType="textEmailAddress"
                 android:maxLines="1"
-                android:textColor="@color/text_white" />
+                android:textColor="@color/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Password Input -->
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilPassword"
-            style="@style/Widget.TravelDesk.TextInputLayout.Dark"
+            style="@style/Widget.TravelDesk.TextInputLayout"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_md"
@@ -151,7 +154,7 @@
                 android:layout_height="wrap_content"
                 android:inputType="textPassword"
                 android:maxLines="1"
-                android:textColor="@color/text_white" />
+                android:textColor="@color/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Log in Button -->
@@ -188,7 +191,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_sm"
             android:text="@string/auth_forgot_password"
-            android:textColor="@color/text_muted_light"
+            android:textColor="@color/primary"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/btnLogin" />
@@ -205,7 +208,7 @@
             android:minHeight="@dimen/min_touch_target"
             android:gravity="center"
             android:text="@string/auth_new_agent_footer"
-            android:textColor="@color/text_muted_light"
+            android:textColor="@color/text_secondary"
             android:textSize="@dimen/text_size_body"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"

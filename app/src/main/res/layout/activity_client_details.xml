@@ -8,12 +8,13 @@
     android:background="@color/app_background"
     android:orientation="vertical">
 
-    <!-- Top Dark Surface Header Bar -->
+    <!-- Top Clean Header Bar -->
     <LinearLayout
         android:id="@+id/layoutHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/card_background_dark"
+        android:background="@color/surface_card"
+        android:elevation="1dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="@dimen/spacing_lg"
@@ -29,7 +30,8 @@
             android:layout_marginEnd="@dimen/spacing_sm"
             android:background="@drawable/bg_back_button"
             android:contentDescription="@string/action_close"
-            android:src="@drawable/ic_arrow_back" />
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/text_primary" />
 
         <!-- Title -->
         <TextView
@@ -38,19 +40,30 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/client_file_title"
-            android:textColor="@color/text_white"
+            android:textColor="@color/text_primary"
             android:textSize="@dimen/text_size_section"
             android:textStyle="bold" />
+
+        <!-- Export PDF Action Button (EXT-03) -->
+        <ImageButton
+            android:id="@+id/btnExportPdf"
+            android:layout_width="@dimen/min_touch_target"
+            android:layout_height="@dimen/min_touch_target"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Export PDF"
+            android:src="@drawable/ic_export"
+            app:tint="@color/text_primary" />
 
         <!-- Edit Client Action Button -->
         <ImageButton
             android:id="@+id/btnEditClient"
             android:layout_width="@dimen/min_touch_target"
             android:layout_height="@dimen/min_touch_target"
+            android:layout_marginStart="@dimen/spacing_xs"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/action_edit"
             android:src="@drawable/ic_edit"
-            app:tint="@color/text_white" />
+            app:tint="@color/text_primary" />
 
         <!-- Delete Client Action Button -->
         <ImageButton
@@ -135,9 +148,7 @@
                 style="@style/Widget.TravelDesk.CardView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_lg"
-                app:cardCornerRadius="@dimen/radius_lg"
-                app:cardElevation="@dimen/elevation_card">
+                android:layout_marginBottom="@dimen/spacing_lg">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -157,9 +168,9 @@
                             android:id="@+id/tvAvatarInitials"
                             android:layout_width="@dimen/avatar_size_large"
                             android:layout_height="@dimen/avatar_size_large"
-                            android:background="@drawable/avatar_background_dark"
+                            android:background="@drawable/badge_airport_brand"
                             android:gravity="center"
-                            android:textColor="@color/text_white"
+                            android:textColor="@color/primary"
                             android:textSize="@dimen/text_size_section"
                             android:textStyle="bold"
                             tools:text="SB" />
@@ -355,69 +366,6 @@
                 android:nestedScrollingEnabled="false"
                 tools:itemCount="2"
                 tools:listitem="@layout/item_client_trip" />
-
-            <!-- Saved Ideas Section Header & AI Ideas Button -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_sm"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvSavedIdeasHeader"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/client_saved_ideas_section"
-                    android:textColor="@color/text_primary"
-                    android:textSize="@dimen/text_size_section"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAiIdeas"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minHeight="@dimen/min_touch_target"
-                    android:backgroundTint="@color/badge_ai_bg"
-                    android:insetTop="6dp"
-                    android:insetBottom="6dp"
-                    android:paddingStart="@dimen/spacing_md"
-                    android:paddingEnd="@dimen/spacing_md"
-                    android:text="@string/client_ai_ideas"
-                    android:textColor="@color/badge_ai_text"
-                    android:textSize="@dimen/text_size_caption"
-                    app:cornerRadius="@dimen/radius_xs"
-                    app:icon="@drawable/ic_spark"
-                    app:iconGravity="textStart"
-                    app:iconSize="16dp"
-                    app:iconTint="@color/badge_ai_text" />
-            </LinearLayout>
-
-            <!-- Saved Ideas Empty State -->
-            <TextView
-                android:id="@+id/tvEmptySuggestions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_sm"
-                android:layout_marginBottom="@dimen/spacing_md"
-                android:background="@drawable/card_background_white"
-                android:gravity="center"
-                android:padding="@dimen/spacing_lg"
-                android:text="@string/client_no_saved_ideas"
-                android:textColor="@color/text_muted"
-                android:textSize="@dimen/text_size_caption"
-                android:visibility="gone" />
-
-            <!-- Saved Ideas RecyclerView -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvSavedIdeas"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:nestedScrollingEnabled="false"
-                tools:itemCount="2"
-                tools:listitem="@layout/item_saved_suggestion" />
 
         </LinearLayout>
 

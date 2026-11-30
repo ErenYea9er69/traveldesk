@@ -47,6 +47,15 @@ public interface ClientRepository {
     Task<List<Client>> getClients();
 
     /**
+     * Fallback client query that avoids composite index requirements by sorting in memory.
+     *
+     * @return Task resolving to list of clients sorted by fullName ascending.
+     */
+    default Task<List<Client>> getClientsUnorderedFallback() {
+        return getClients();
+    }
+
+    /**
      * Retrieves all clients owned by current agent along with their associated trip count (CLI-06).
      *
      * @return Task resolving to list of ClientWithStats wrappers.

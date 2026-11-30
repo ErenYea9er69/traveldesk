@@ -31,10 +31,19 @@ public class PaymentHistoryAdapter extends RecyclerView.Adapter<PaymentHistoryAd
     }
 
     private final List<Payment> payments = new ArrayList<>();
+    private final java.util.Map<String, String> clientNames = new java.util.HashMap<>();
     private final OnPaymentDeleteClickListener deleteClickListener;
 
     public PaymentHistoryAdapter(@Nullable OnPaymentDeleteClickListener deleteClickListener) {
         this.deleteClickListener = deleteClickListener;
+    }
+
+    public void setClientNames(@Nullable java.util.Map<String, String> namesMap) {
+        clientNames.clear();
+        if (namesMap != null) {
+            clientNames.putAll(namesMap);
+        }
+        notifyDataSetChanged();
     }
 
     public void submitList(@Nullable List<Payment> list) {
@@ -61,7 +70,9 @@ public class PaymentHistoryAdapter extends RecyclerView.Adapter<PaymentHistoryAd
 
     @Override
     public void onBindViewHolder(@NonNull PaymentViewHolder holder, int position) {
-        holder.bind(payments.get(position), deleteClickListener);
+        Payment payment = payments.get(position);
+        String clientName = payment.getClientId() != null ? clientNames.get(payment.getClientId()) : null;
+        holder.bind(payment, clientName, deleteClickListener);
     }
 
     @Override
@@ -78,15 +89,17 @@ public class PaymentHistoryAdapter extends RecyclerView.Adapter<PaymentHistoryAd
             this.binding = binding;
         }
 
-        public void bind(@NonNull Payment payment, @Nullable OnPaymentDeleteClickListener deleteListener) {
+        public void bind(@NonNull Payment payment,
+                         @Nullable String clientName,
+                         @Nullable OnPaymentDeleteClickListener deleteListener) {
             Context context = itemView.getContext();
 
-            // 1. Amount display (e.g. +1,000 TND)
+            // 1. Amount display (e.g. +3,000 TND)
             String formattedAmount = TripPaymentUiState.formatCurrencyNumber(payment.getAmount());
             String amountDisplay = "+" + formattedAmount + " TND";
             binding.tvPaymentAmount.setText(amountDisplay);
 
-            // 2. Subtitle: Date · Method (e.g. "15 Nov 2026 · Card")
+            // 2. Subtitle: [Client · ]Date · Method
             String dateStr = "—";
             if (payment.getDate() != null) {
                 SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy", Locale.US);
@@ -94,7 +107,9 @@ public class PaymentHistoryAdapter extends RecyclerView.Adapter<PaymentHistoryAd
             }
 
             String methodStr = formatPaymentMethod(context, payment.getMethod());
-            String subtitle = dateStr + " · " + methodStr;
+            String subtitle = (clientName != null && !clientName.trim().isEmpty())
+                    ? clientName.trim() + " · " + dateStr + " · " + methodStr
+                    : dateStr + " · " + methodStr;
             binding.tvPaymentSubtitle.setText(subtitle);
 
             // 3. Delete button action

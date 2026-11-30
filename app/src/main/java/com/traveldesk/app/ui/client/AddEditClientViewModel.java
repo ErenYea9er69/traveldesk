@@ -29,6 +29,8 @@ public class AddEditClientViewModel extends ViewModel {
 
     private String clientId;
     private Client existingClient;
+    private String lastSavedClientId;
+    private String lastSavedClientName;
 
     /**
      * Default constructor for Android runtime.
@@ -70,6 +72,16 @@ public class AddEditClientViewModel extends ViewModel {
     @Nullable
     public Client getExistingClient() {
         return existingClient;
+    }
+
+    @Nullable
+    public String getLastSavedClientId() {
+        return lastSavedClientId;
+    }
+
+    @Nullable
+    public String getLastSavedClientName() {
+        return lastSavedClientName;
     }
 
     /**
@@ -155,7 +167,11 @@ public class AddEditClientViewModel extends ViewModel {
                 updateState(AddEditClientUiState.error("Failed to update client: task is null.", true, existingClient));
                 return;
             }
-            updateTask.addOnSuccessListener(unused -> updateState(AddEditClientUiState.saved()))
+            updateTask.addOnSuccessListener(unused -> {
+                        lastSavedClientId = client.getId();
+                        lastSavedClientName = client.getFullName();
+                        updateState(AddEditClientUiState.saved());
+                    })
                     .addOnFailureListener(e -> {
                         String msg = e != null && e.getMessage() != null ? e.getMessage() : "Failed to update client.";
                         updateState(AddEditClientUiState.error(msg, true, existingClient));
@@ -166,7 +182,11 @@ public class AddEditClientViewModel extends ViewModel {
                 updateState(AddEditClientUiState.error("Failed to save client: task is null.", false, null));
                 return;
             }
-            saveTask.addOnSuccessListener(newId -> updateState(AddEditClientUiState.saved()))
+            saveTask.addOnSuccessListener(newId -> {
+                        lastSavedClientId = newId;
+                        lastSavedClientName = client.getFullName();
+                        updateState(AddEditClientUiState.saved());
+                    })
                     .addOnFailureListener(e -> {
                         String msg = e != null && e.getMessage() != null ? e.getMessage() : "Failed to save client.";
                         updateState(AddEditClientUiState.error(msg, false, null));
